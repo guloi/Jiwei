@@ -2,7 +2,7 @@ package com.kus.jiwei.data
 
 import com.kus.jiwei.model.Deck
 import com.kus.jiwei.model.Subject
-import com.kus.jiwei.network.MicrosoftTranslator
+import com.kus.jiwei.network.BilibiliTranslator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +16,7 @@ class SubjectRepository(
     private val store: JsonStore,
     private val scope: CoroutineScope,
     private val settingsRepository: SettingsRepository,
-    private val translator: MicrosoftTranslator,
+    private val translator: BilibiliTranslator,
 ) {
     private val mutex = Mutex()
 
@@ -51,7 +51,7 @@ class SubjectRepository(
     }
 
     /**
-     * 用微软翻译补齐缺失释义。
+     * 用 B 站 Index-Translate 免费接口补齐缺失释义。
      * wordIndex 为空时补全整份词集，非空时只补那一个词条。
      * 网络请求在锁外进行，只有写回时才加锁。
      */
@@ -73,14 +73,10 @@ class SubjectRepository(
         if (targets.isEmpty()) return@runCatching 0
 
         val settings = settingsRepository.settings.value
-        if (settings.translator.apiKey.isBlank()) {
-            error("还没有填写微软翻译 Key，请到设置里填写")
-        }
 
         val uniqueWords = targets.map { it.second }.distinct()
-        val from = if (type.equals("english", ignoreCase = true)) "en" else null
         val translations = translator
-            .translate(uniqueWords, settings.translator, from)
+            .translate(uniqueWords, settings.translator)
             .getOrThrow()
         if (translations.isEmpty()) return@runCatching 0
 

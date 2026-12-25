@@ -71,7 +71,7 @@ Jiwei 的英语词集数据全部来自外部 JSON。应用内置的解析器只
 | --- | --- | --- |
 | `word` | 是 | 英语单词/词条文本。空字符串会被跳过。 |
 | `phonetic` | 否 | 音标；也接受 `pronunciation`。 |
-| `meaning` | 否 | 释义；也接受 `translation`、`definition`。不填则尝试用微软翻译补全。 |
+| `meaning` | 否 | 释义；也接受 `translation`、`definition`。不填则尝试用 B 站免费翻译补全。 |
 | `example` | 否 | 例句；也接受 `sentence`。 |
 | `note` | 否 | 笔记；也接受 `remark`。 |
 | `aiExplanation` | 否 | AI 解释；也接受 `explanation`。 |
@@ -123,8 +123,6 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "motion": true
   },
   "translator": {
-    "apiKey": "",
-    "region": "",
     "targetLanguage": "zh-Hans"
   },
   "ai": {
@@ -171,5 +169,6 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 
 ## 英语专用
 
-翻译固定向微软翻译传入 `from=en`；朗读默认音色固定是 `en-US-JennyNeural`，
+释义补全使用 B 站 Index-Translate 免费接口，不需要 API Key；
+朗读默认音色固定是 `en-US-JennyNeural`，
 也可以在设置里改成其他 Azure 语音。AI 余额目前识别 DeepSeek 和 OpenRouter 的官方域名。

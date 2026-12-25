@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,9 @@ import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.ExplanationModeSelector
 import com.kus.jiwei.ui.components.FunctionDiagram
 import com.kus.jiwei.ui.components.MotionVisibility
+import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -188,7 +191,6 @@ fun WordPage(
             }
 
             else -> {
-                val translatorReady = settings.translator.apiKey.isNotBlank()
                 val aiFeature = settings.featureEnabled(FeatureFlag.AI_EXPLAIN)
                 val aiReady = settings.ai.apiKey.isNotBlank() &&
                     settings.ai.baseUrl.isNotBlank() &&
@@ -315,17 +317,6 @@ fun WordPage(
                                     }
                                 }
 
-                                !translatorReady -> {
-                                    Text(
-                                        text = "还没有填写微软翻译 Key，填好后可以补全词义。",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    TextButton(onClick = onOpenSettings) {
-                                        Text("去设置")
-                                    }
-                                }
-
                                 else -> {
                                     FilledTonalButton(onClick = viewModel::translate) {
                                         Text("翻译词义")
@@ -427,22 +418,24 @@ fun WordPage(
                                     )
                                 }
 
-                                if (hasAiContent) {
-                                    if (!explanation.isNullOrBlank()) {
-                                        SelectionContainer {
-                                            Text(
-                                                text = explanation,
-                                                style = MaterialTheme.typography.bodyLarge,
-                                            )
-                                        }
-                                    }
-                                    if (diagram != null) {
+                                MotionVisibility(visible = hasAiContent) {
+                                    Column {
                                         if (!explanation.isNullOrBlank()) {
-                                            Spacer(Modifier.height(16.dp))
+                                            SelectionContainer {
+                                                Text(
+                                                    text = explanation,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                )
+                                            }
                                         }
-                                        FunctionDiagram(spec = diagram)
+                                        if (diagram != null) {
+                                            if (!explanation.isNullOrBlank()) {
+                                                Spacer(Modifier.height(16.dp))
+                                            }
+                                            FunctionDiagram(spec = diagram)
+                                        }
+                                        Spacer(Modifier.height(14.dp))
                                     }
-                                    Spacer(Modifier.height(14.dp))
                                 }
 
                                 when {
@@ -795,8 +788,15 @@ private fun WordHero(
     onSpeak: () -> Unit,
     onStartDictation: (() -> Unit)?,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val heroModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = heroModifier,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -853,8 +853,15 @@ private fun WordSection(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val sectionModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = sectionModifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

@@ -79,7 +79,6 @@ class DeckViewModel(
         val settings = settingsRepository.settings.value
         val deck = uiState.value.deck ?: return
         if (!settings.featureEnabled(FeatureFlag.AUTO_TRANSLATE)) return
-        if (settings.translator.apiKey.isBlank()) return
         if (deck.pack.words.none { it.meaning.isNullOrBlank() }) return
         translateMissing()
     }

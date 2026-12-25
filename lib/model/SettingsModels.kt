@@ -19,8 +19,6 @@ data class AppearanceSettings(
 
 @Serializable
 data class TranslatorSettings(
-    val apiKey: String = "",
-    val region: String = "",
     val targetLanguage: String = "zh-Hans",
 )
 

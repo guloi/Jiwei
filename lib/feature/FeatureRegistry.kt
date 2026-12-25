@@ -13,7 +13,7 @@ enum class FeatureFlag(
     AUTO_TRANSLATE(
         id = "auto_translate",
         title = "自动补全词义",
-        description = "打开词集时用微软翻译补全缺失的释义",
+        description = "打开词集时用 B 站免费翻译补全缺失的释义",
         defaultEnabled = true,
     ),
     AI_EXPLAIN(

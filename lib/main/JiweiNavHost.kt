@@ -143,7 +143,6 @@ fun JiweiNavHost() {
                 onOpenWord = { wordIndex ->
                     navController.navigate(JiweiRoutes.word(type, fileName, wordIndex))
                 },
-                onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
                 onDeleted = { subjectEmpty ->
                     if (subjectEmpty) {
                         navController.navigate(JiweiRoutes.HOME) {

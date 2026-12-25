@@ -107,7 +107,6 @@ fun SettingsPage(
         }
     }
 
-    var showTranslatorKey by rememberSaveable { mutableStateOf(false) }
     var showAiKey by rememberSaveable { mutableStateOf(false) }
     var showSpeechKey by rememberSaveable { mutableStateOf(false) }
 
@@ -285,34 +284,13 @@ fun SettingsPage(
             }
 
             item {
-                SettingsSection(title = "微软翻译") {
+                SettingsSection(title = "翻译") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "用于补全英语词条的释义，只翻译缺失的条目。",
+                            text = "使用 B 站 Index-Translate 免费接口补全缺失的英语释义，" +
+                                "不需要填写 API Key。公共接口可能限流。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        SecretField(
-                            value = settings.translator.apiKey,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(translator = it.translator.copy(apiKey = value))
-                                }
-                            },
-                            label = "API Key",
-                            visible = showTranslatorKey,
-                            onToggleVisible = { showTranslatorKey = !showTranslatorKey },
-                        )
-                        OutlinedTextField(
-                            value = settings.translator.region,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(translator = it.translator.copy(region = value))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("区域") },
-                            singleLine = true,
                         )
                         OutlinedTextField(
                             value = settings.translator.targetLanguage,
@@ -325,7 +303,7 @@ fun SettingsPage(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("目标语言") },
-                            supportingText = { Text("例如 zh-Hans") },
+                            supportingText = { Text("例如 zh-Hans、zh-Hant、ja") },
                             singleLine = true,
                         )
                     }
@@ -424,8 +402,7 @@ fun SettingsPage(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = "单词页的朗读按钮使用微软语音（Azure AI Speech）。" +
-                                "Key 或区域留空时会复用上面的微软翻译配置；" +
-                                "如果两块资源分开，请在这里单独填写。",
+                                "请填写 Azure Speech 资源的 Key 和区域。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

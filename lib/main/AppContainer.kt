@@ -9,7 +9,7 @@ import com.kus.jiwei.data.SettingsRepository
 import com.kus.jiwei.data.SubjectRepository
 import com.kus.jiwei.network.AiClient
 import com.kus.jiwei.network.AiBalanceClient
-import com.kus.jiwei.network.MicrosoftTranslator
+import com.kus.jiwei.network.BilibiliTranslator
 import com.kus.jiwei.network.SpeechClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +32,7 @@ class AppContainer(context: Context) {
         .writeTimeout(90, TimeUnit.SECONDS)
         .build()
 
-    val translator = MicrosoftTranslator(httpClient)
+    val translator = BilibiliTranslator(httpClient)
     val aiClient = AiClient(httpClient)
     val aiBalanceRepository = AiBalanceRepository(AiBalanceClient(httpClient), appScope)
     val speechClient = SpeechClient(httpClient)

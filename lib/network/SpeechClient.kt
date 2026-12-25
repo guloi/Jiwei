@@ -15,8 +15,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * 微软 Azure AI Speech 的 REST TTS。
- * Key/区域优先取「朗读」配置，留空时复用微软翻译的配置；
- * 两者在 Azure 里通常是不同资源，所以设置页分别提供输入。
+ * Key/区域使用 Azure Speech 资源的配置。
  */
 class SpeechClient(private val client: OkHttpClient) {
 
@@ -28,13 +27,13 @@ class SpeechClient(private val client: OkHttpClient) {
         if (content.isEmpty()) error("没有可朗读的内容")
 
         val speech = settings.speech
-        val key = speech.apiKey.trim().ifBlank { settings.translator.apiKey.trim() }
+        val key = speech.apiKey.trim()
         if (key.isBlank()) {
-            error("还没有填写微软语音 Key（或微软翻译 Key），请到设置里填写")
+            error("还没有填写微软语音 Key，请到设置里填写")
         }
-        val region = speech.region.trim().ifBlank { settings.translator.region.trim() }
+        val region = speech.region.trim()
         if (region.isBlank()) {
-            error("还没有填写微软语音区域（或微软翻译区域），请到设置里填写")
+            error("还没有填写微软语音区域，请到设置里填写")
         }
         if (!region.matches(REGION_PATTERN)) error("微软语音区域格式不正确")
 

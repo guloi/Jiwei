@@ -1,5 +1,6 @@
 package com.kus.jiwei.ui.components
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kus.jiwei.ui.theme.JiweiMotion
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 
 @Composable
 fun SettingSwitchRow(
@@ -72,8 +75,15 @@ fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = modifier.fillMaxWidth()
+    val animatedModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     androidx.compose.material3.Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = animatedModifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

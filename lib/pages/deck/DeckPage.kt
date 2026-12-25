@@ -1,5 +1,6 @@
 package com.kus.jiwei.pages.deck
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,7 +59,9 @@ import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.bouncyPress
 import com.kus.jiwei.ui.components.rememberHapticClick
+import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 import androidx.compose.material.icons.filled.MenuBook
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,7 +71,6 @@ fun DeckPage(
     fileName: String,
     onBack: () -> Unit,
     onOpenWord: (Int) -> Unit,
-    onOpenSettings: () -> Unit,
     onDeleted: (subjectEmpty: Boolean) -> Unit,
 ) {
     val container = LocalAppContainer.current
@@ -178,7 +180,6 @@ fun DeckPage(
             else -> {
                 val words = deck.pack.words
                 val missingCount = words.count { it.meaning.isNullOrBlank() }
-                val keyMissing = settings.translator.apiKey.isBlank()
                 val showMeaning = settings.featureEnabled(FeatureFlag.SHOW_MEANING)
                 val validResumeIndex = resumeIndex?.takeIf { it in words.indices }
                 LazyColumn(
@@ -201,10 +202,8 @@ fun DeckPage(
                             translated = words.size - missingCount,
                             missingCount = missingCount,
                             translating = translating,
-                            keyMissing = keyMissing,
                             error = error,
                             onTranslate = viewModel::translateMissing,
-                            onOpenSettings = onOpenSettings,
                             resumeIndex = validResumeIndex,
                             onResume = onOpenWord,
                         )
@@ -265,15 +264,20 @@ private fun DeckHeader(
     translated: Int,
     missingCount: Int,
     translating: Boolean,
-    keyMissing: Boolean,
     error: String?,
     onTranslate: () -> Unit,
-    onOpenSettings: () -> Unit,
     resumeIndex: Int?,
     onResume: (Int) -> Unit,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val headerModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = headerModifier,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -321,40 +325,26 @@ private fun DeckHeader(
 
             if (missingCount > 0) {
                 Spacer(Modifier.height(14.dp))
-                when {
-                    translating -> {
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                if (translating) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "正在补全词义…",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    FilledTonalButton(onClick = onTranslate) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "正在补全词义…",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-
-                    keyMissing -> {
-                        Text(
-                            text = "在设置里填写微软翻译 Key 后，可自动补全缺失的释义。",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        TextButton(onClick = onOpenSettings) {
-                            Text("去设置")
-                        }
-                    }
-
-                    else -> {
-                        FilledTonalButton(onClick = onTranslate) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("补全词义")
-                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("补全词义")
                     }
                 }
             }

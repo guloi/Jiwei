@@ -1,0 +1,215 @@
+package com.kus.jiwei.network
+
+import com.kus.jiwei.model.TranslatorSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.Locale
+
+/**
+ * B 站 Index-Translate 免费公共翻译 API（OpenAI Chat Completions 兼容）。
+ * 不需要 API Key；批量词条会被包成 JSON，让模型在保留 key 的前提下翻译 value。
+ */
+class BilibiliTranslator(private val client: OkHttpClient) {
+
+    suspend fun translate(
+        words: List<String>,
+        settings: TranslatorSettings,
+    ): Result<Map<String, String>> = runCatching {
+        val uniqueWords = words.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (uniqueWords.isEmpty()) return@runCatching emptyMap()
+
+        val target = targetLanguageName(settings.targetLanguage)
+        val output = linkedMapOf<String, String>()
+
+        uniqueWords.chunked(CHUNK_SIZE).forEach { chunk ->
+            val sourceJson = buildJsonObject {
+                chunk.forEachIndexed { index, word ->
+                    put(index.toString(), JsonPrimitive(word))
+                }
+            }.toString()
+            val batchPrompt = buildBatchPrompt(sourceJson, target)
+            val batchContent = complete(batchPrompt, maxTokens = 2048).getOrThrow()
+            val batch = parseBatch(batchContent, chunk.size)
+
+            batch.forEach { (index, translation) ->
+                output[chunk[index]] = translation
+            }
+
+            // 批量解析失败或漏词时，逐词兜底；其余词不会因此丢失。
+            chunk.filter { it !in output }.forEach { word ->
+                val translated = complete(buildSinglePrompt(word, target), maxTokens = 512)
+                    .getOrNull()
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                if (translated != null) {
+                    output[word] = translated
+                }
+            }
+        }
+
+        if (output.isEmpty()) error("B 站翻译没有返回结果")
+        output
+    }
+
+    private suspend fun complete(prompt: String, maxTokens: Int): Result<String> = runCatching {
+        val payload = buildJsonObject {
+            put("model", JsonPrimitive(MODEL))
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", JsonPrimitive("user"))
+                    put("content", JsonPrimitive(prompt))
+                })
+            })
+            put("temperature", JsonPrimitive(0.0))
+            put("max_tokens", JsonPrimitive(maxTokens))
+            put("stream", JsonPrimitive(false))
+            put("chat_template_kwargs", buildJsonObject {
+                put("enable_thinking", JsonPrimitive(false))
+            })
+        }.toString()
+
+        val request = Request.Builder()
+            .url(API_URL)
+            .header("Content-Type", "application/json")
+            .header("User-Agent", "Index-Translate-Client/1.0")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error(httpErrorMessage(response.code, bodyText))
+                }
+                val content = runCatching {
+                    Json.parseToJsonElement(bodyText)
+                        .jsonObject["choices"]
+                        ?.jsonArray
+                        ?.firstOrNull()
+                        ?.jsonObject
+                        ?.get("message")
+                        ?.jsonObject
+                        ?.get("content")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                }.getOrNull()
+                if (content.isNullOrBlank()) {
+                    error("B 站翻译返回了空内容")
+                }
+                stripThinking(content)
+            }
+        }
+    }
+
+    private fun buildBatchPrompt(sourceJson: String, target: String): String =
+        """
+        请将以下英语词条翻译成$target，并且严格遵循所有约束要求。
+
+        【源文】
+        $sourceJson
+
+        【约束要求】
+        1. 【硬性要求】严格保留合法 JSON 语法格式，仅翻译 JSON 的 value 文本
+        2. 【注意】只输出 JSON，不要输出任何解释或 Markdown 代码块
+
+        请以相同的 JSON 格式输出翻译结果，key 保持不变，value 为对应译文。只输出 JSON，不要有任何额外说明。
+        """.trimIndent()
+
+    private fun buildSinglePrompt(word: String, target: String): String =
+        "请将以下英语文本翻译成$target，直接输出翻译结果，不要进行任何解释。\n\n$word"
+
+    private fun parseBatch(content: String, expectedCount: Int): Map<Int, String> {
+        val candidate = extractJson(content)
+        val root = runCatching { Json.parseToJsonElement(candidate) }.getOrNull() as? JsonObject
+            ?: return emptyMap()
+        val result = linkedMapOf<Int, String>()
+        for (index in 0 until expectedCount) {
+            val value = root[index.toString()] as? JsonPrimitive ?: continue
+            val translation = value.contentOrNull?.trim().orEmpty()
+            if (translation.isNotEmpty()) result[index] = translation
+        }
+        return result
+    }
+
+    private fun extractJson(content: String): String {
+        val fenced = FENCE.find(content)?.groupValues?.getOrNull(1)?.trim()
+        if (!fenced.isNullOrEmpty()) return fenced
+        val text = content.trim()
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        return if (start >= 0 && end > start) text.substring(start, end + 1) else text
+    }
+
+    private fun stripThinking(content: String): String {
+        val withoutClosed = content.substringAfterLast("</think>")
+        return withoutClosed.removePrefix("<think>").trim()
+    }
+
+    private fun targetLanguageName(raw: String): String {
+        val code = raw.trim().lowercase(Locale.ROOT).replace('_', '-')
+        return when (code) {
+            "", "zh", "zh-hans", "zh-cn", "zh-sg", "zh-hans-cn" -> "简体中文"
+            "zh-hant", "zh-tw", "zh-hk", "zh-hant-tw" -> "繁体中文"
+            "en", "en-us", "en-gb" -> "英语"
+            "ja", "ja-jp" -> "日语"
+            "ko", "ko-kr" -> "韩语"
+            "fr" -> "法语"
+            "de" -> "德语"
+            "es" -> "西班牙语"
+            "ru" -> "俄语"
+            "pt" -> "葡萄牙语"
+            "it" -> "意大利语"
+            "ar" -> "阿拉伯语"
+            "th" -> "泰语"
+            "vi" -> "越南语"
+            "id" -> "印尼语"
+            "ms" -> "马来语"
+            "hi" -> "印地语"
+            "tr" -> "土耳其语"
+            "nl" -> "荷兰语"
+            "pl" -> "波兰语"
+            "uk" -> "乌克兰语"
+            "fa" -> "波斯语"
+            "he" -> "希伯来语"
+            else -> raw.trim().ifBlank { "简体中文" }
+        }
+    }
+
+    private fun httpErrorMessage(code: Int, body: String): String {
+        val message = runCatching {
+            val element = Json.parseToJsonElement(body)
+            val error = element.jsonObject["error"]
+            when (error) {
+                is JsonPrimitive -> error.contentOrNull
+                null -> null
+                else -> error.jsonObject["message"]?.jsonPrimitive?.contentOrNull
+            }
+        }.getOrNull()
+        return if (message.isNullOrBlank()) {
+            "B 站翻译请求失败（HTTP $code）"
+        } else {
+            "B 站翻译请求失败（HTTP $code）：$message"
+        }
+    }
+
+    private companion object {
+        const val API_URL = "https://index-translate.bilibili.com/v1/chat/completions"
+        const val MODEL = "Index-Translate-35B-A3B"
+        const val CHUNK_SIZE = 25
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+    }
+}
