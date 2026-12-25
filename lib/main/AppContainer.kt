@@ -1,0 +1,39 @@
+package com.kus.jiwei.main
+
+import android.content.Context
+import com.kus.jiwei.data.JsonStore
+import com.kus.jiwei.data.SettingsRepository
+import com.kus.jiwei.data.SubjectRepository
+import com.kus.jiwei.network.AiClient
+import com.kus.jiwei.network.MicrosoftTranslator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+/** 手写依赖容器，避免为一个本地小应用引入额外 DI 框架。 */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val jsonStore = JsonStore(appContext)
+    val settingsRepository = SettingsRepository(jsonStore, appScope)
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
+        .build()
+
+    val translator = MicrosoftTranslator(httpClient)
+    val aiClient = AiClient(httpClient)
+    val subjectRepository = SubjectRepository(
+        store = jsonStore,
+        scope = appScope,
+        settingsRepository = settingsRepository,
+        translator = translator,
+    )
+
+    val contentResolver = appContext.contentResolver
+}

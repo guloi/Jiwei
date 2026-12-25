@@ -1,0 +1,546 @@
+@file:OptIn(
+    ExperimentalLayoutApi::class,
+    ExperimentalMaterial3Api::class,
+)
+
+package com.kus.jiwei.pages.settings
+
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.kus.jiwei.BuildConfig
+import com.kus.jiwei.feature.FeatureRegistry
+import com.kus.jiwei.main.LocalAppContainer
+import com.kus.jiwei.model.AccentPreset
+import com.kus.jiwei.model.AppSettings
+import com.kus.jiwei.model.ColorSpec
+import com.kus.jiwei.model.ColorStyle
+import com.kus.jiwei.model.ThemeMode
+import com.kus.jiwei.ui.components.SettingSwitchRow
+import com.kus.jiwei.ui.components.SettingsCard
+import kotlinx.coroutines.flow.collect
+
+@Composable
+fun SettingsPage(
+    onBack: () -> Unit,
+) {
+    val container = LocalAppContainer.current
+    val viewModel: SettingsViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { SettingsViewModel(container.settingsRepository) }
+        },
+    )
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message ->
+            snackbarHostState.showSnackbar(message.text)
+        }
+    }
+
+    var showTranslatorKey by rememberSaveable { mutableStateOf(false) }
+    var showAiKey by rememberSaveable { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportSettings(context.contentResolver, uri)
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importSettings(context.contentResolver, uri)
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "设置",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item {
+                SettingsSection(title = "外观") {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ThemeModeSelector(
+                            current = settings.appearance.themeMode,
+                            onSelect = { mode ->
+                                viewModel.update {
+                                    it.copy(appearance = it.appearance.copy(themeMode = mode))
+                                }
+                            },
+                        )
+                        ColorSpecSelector(
+                            current = settings.appearance.colorSpec,
+                            onSelect = { spec ->
+                                viewModel.update {
+                                    it.copy(appearance = it.appearance.copy(colorSpec = spec))
+                                }
+                            },
+                        )
+                        val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        SettingSwitchRow(
+                            title = "莫奈动态取色",
+                            description = if (dynamicSupported) {
+                                "使用壁纸颜色；色彩风格与标准只调整强调色"
+                            } else {
+                                "需要 Android 12 及以上"
+                            },
+                            checked = settings.appearance.dynamicColor && dynamicSupported,
+                            enabled = dynamicSupported,
+                            onCheckedChange = { checked ->
+                                viewModel.update {
+                                    it.copy(
+                                        appearance = it.appearance.copy(dynamicColor = checked),
+                                    )
+                                }
+                            },
+                        )
+                        Text(
+                            text = "色彩风格",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ColorStyle.entries.forEach { style ->
+                                FilterChip(
+                                    selected = settings.appearance.colorStyle == style,
+                                    onClick = {
+                                        viewModel.update {
+                                            it.copy(
+                                                appearance = it.appearance.copy(colorStyle = style),
+                                            )
+                                        }
+                                    },
+                                    label = { Text(style.label) },
+                                )
+                            }
+                        }
+                        Text(
+                            text = "强调色预设",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AccentChips(
+                            current = settings.appearance.accent,
+                            onSelect = { preset ->
+                                viewModel.update {
+                                    it.copy(appearance = it.appearance.copy(accent = preset))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "功能开关") {
+                    Column {
+                        FeatureRegistry.all.forEach { feature ->
+                            SettingSwitchRow(
+                                title = feature.title,
+                                description = feature.description,
+                                checked = settings.featureEnabled(feature),
+                                onCheckedChange = { checked ->
+                                    viewModel.update { it.withFeature(feature, checked) }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "微软翻译") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "用于补全英语词条的释义，只翻译缺失的条目。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SecretField(
+                            value = settings.translator.apiKey,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(translator = it.translator.copy(apiKey = value))
+                                }
+                            },
+                            label = "API Key",
+                            visible = showTranslatorKey,
+                            onToggleVisible = { showTranslatorKey = !showTranslatorKey },
+                        )
+                        OutlinedTextField(
+                            value = settings.translator.region,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(translator = it.translator.copy(region = value))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("区域") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = settings.translator.targetLanguage,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(
+                                        translator = it.translator.copy(targetLanguage = value),
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("目标语言") },
+                            supportingText = { Text("例如 zh-Hans") },
+                            singleLine = true,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "AI 解释") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "兼容 OpenAI 的 /chat/completions 接口；Base URL 填到 /v1 为止。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = settings.ai.baseUrl,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(ai = it.ai.copy(baseUrl = value))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Base URL") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = settings.ai.model,
+                            onValueChange = { value ->
+                                viewModel.update { it.copy(ai = it.ai.copy(model = value)) }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("模型") },
+                            singleLine = true,
+                        )
+                        SecretField(
+                            value = settings.ai.apiKey,
+                            onValueChange = { value ->
+                                viewModel.update { it.copy(ai = it.ai.copy(apiKey = value)) }
+                            },
+                            label = "API Key",
+                            visible = showAiKey,
+                            onToggleVisible = { showAiKey = !showAiKey },
+                        )
+                        OutlinedTextField(
+                            value = settings.ai.systemPrompt,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(ai = it.ai.copy(systemPrompt = value))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("默认提示词") },
+                            minLines = 4,
+                            maxLines = 8,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "数据") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "科目数据存放在 data/subjects/<类型>/ 下，设置存放在 data/settings/setting.json。" +
+                                "API Key 为明文保存，请勿把导出的设置文件发给别人。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (!busy) {
+                                        importLauncher.launch(
+                                            arrayOf("application/json", "*/*"),
+                                        )
+                                    }
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("导入设置")
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!busy) {
+                                        exportLauncher.launch("jiwei-settings.json")
+                                    }
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("导出设置")
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "关于") {
+                    val uriHandler = LocalUriHandler.current
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Jiwei · 积微",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        Text(
+                            text = "版本 ${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "积微成著，学而时习。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = { uriHandler.openUri("https://github.com/guloi/Jiwei") },
+                        ) {
+                            Text("GitHub 仓库")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        SettingsCard(content = content)
+    }
+}
+
+@Composable
+private fun ThemeModeSelector(
+    current: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "主题",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val modes = ThemeMode.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            modes.forEachIndexed { index, mode ->
+                SegmentedButton(
+                    selected = current == mode,
+                    onClick = { onSelect(mode) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                    label = { Text(mode.label) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorSpecSelector(
+    current: ColorSpec,
+    onSelect: (ColorSpec) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "色彩标准（SPEC）",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val specs = ColorSpec.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            specs.forEachIndexed { index, spec ->
+                SegmentedButton(
+                    selected = current == spec,
+                    onClick = { onSelect(spec) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = specs.size),
+                    label = { Text(spec.label.removePrefix("SPEC ")) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentChips(
+    current: AccentPreset,
+    onSelect: (AccentPreset) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        AccentPreset.entries.forEach { preset ->
+            FilterChip(
+                selected = current == preset,
+                onClick = { onSelect(preset) },
+                label = { Text(preset.label) },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(Color(preset.seed)),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecretField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    visible: Boolean,
+    onToggleVisible: () -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (visible) {
+            VisualTransformation.None
+        } else {
+            PasswordVisualTransformation()
+        },
+        trailingIcon = {
+            IconButton(onClick = onToggleVisible) {
+                Icon(
+                    imageVector = if (visible) {
+                        Icons.Filled.VisibilityOff
+                    } else {
+                        Icons.Filled.Visibility
+                    },
+                    contentDescription = if (visible) "隐藏" else "显示",
+                )
+            }
+        },
+    )
+}

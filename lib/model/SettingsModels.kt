@@ -1,0 +1,53 @@
+package com.kus.jiwei.model
+
+import com.kus.jiwei.feature.FeatureFlag
+import com.kus.jiwei.feature.FeatureRegistry
+import kotlinx.serialization.Serializable
+
+const val DEFAULT_AI_PROMPT =
+    "你是一位耐心的英语老师。请用简体中文解释用户给出的英语单词：给出词性、核心含义、常见搭配、易混点和一句例句；控制在 200 字以内，使用纯文本，不要使用 Markdown。"
+
+@Serializable
+data class AppearanceSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorSpec: ColorSpec = ColorSpec.SPEC_2025,
+    val colorStyle: ColorStyle = ColorStyle.EXPRESSIVE,
+    val accent: AccentPreset = AccentPreset.LIME,
+    val dynamicColor: Boolean = false,
+)
+
+@Serializable
+data class TranslatorSettings(
+    val apiKey: String = "",
+    val region: String = "",
+    val targetLanguage: String = "zh-Hans",
+)
+
+@Serializable
+data class AiSettings(
+    val baseUrl: String = "https://api.openai.com/v1",
+    val model: String = "gpt-4o-mini",
+    val apiKey: String = "",
+    val systemPrompt: String = DEFAULT_AI_PROMPT,
+)
+
+@Serializable
+data class AppSettings(
+    val appearance: AppearanceSettings = AppearanceSettings(),
+    val features: Map<String, Boolean> = emptyMap(),
+    val translator: TranslatorSettings = TranslatorSettings(),
+    val ai: AiSettings = AiSettings(),
+) {
+    fun featureEnabled(feature: FeatureFlag): Boolean =
+        features[feature.id] ?: feature.defaultEnabled
+
+    fun withFeature(feature: FeatureFlag, enabled: Boolean): AppSettings =
+        copy(features = features + (feature.id to enabled))
+
+    fun withAllFeatureDefaults(): AppSettings {
+        val normalized = FeatureRegistry.defaults().mapValues { (id, default) ->
+            features[id] ?: default
+        }
+        return copy(features = normalized)
+    }
+}

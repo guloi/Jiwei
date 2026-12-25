@@ -1,0 +1,173 @@
+package com.kus.jiwei.main
+
+import android.net.Uri
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.kus.jiwei.pages.deck.DeckPage
+import com.kus.jiwei.pages.home.HomePage
+import com.kus.jiwei.pages.settings.SettingsPage
+import com.kus.jiwei.pages.subject.SubjectPage
+import com.kus.jiwei.pages.word.WordPage
+import com.kus.jiwei.ui.theme.JiweiMotion
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
+
+private object JiweiRoutes {
+    const val HOME = "home"
+    const val SETTINGS = "settings"
+
+    fun subject(type: String): String = "subject/${Uri.encode(type)}"
+    fun deck(type: String, fileName: String): String =
+        "deck/${Uri.encode(type)}/${Uri.encode(fileName)}"
+    fun word(type: String, fileName: String, wordIndex: Int): String =
+        "word/${Uri.encode(type)}/${Uri.encode(fileName)}/$wordIndex"
+}
+
+@Composable
+fun JiweiNavHost() {
+    val navController = rememberNavController()
+    val motion = LocalMotionEnabled.current
+
+    NavHost(
+        navController = navController,
+        startDestination = JiweiRoutes.HOME,
+        modifier = Modifier.fillMaxSize(),
+        enterTransition = {
+            if (!motion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(JiweiMotion.FastDurationMs)) +
+                    slideInHorizontally(
+                        animationSpec = tween(
+                            durationMillis = JiweiMotion.MediumDurationMs,
+                            easing = JiweiMotion.EmphasizedEasing,
+                        ),
+                    ) { it }
+            }
+        },
+        exitTransition = {
+            if (!motion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(JiweiMotion.FastDurationMs)) +
+                    slideOutHorizontally(
+                        animationSpec = tween(
+                            durationMillis = JiweiMotion.MediumDurationMs,
+                            easing = JiweiMotion.StandardEasing,
+                        ),
+                    ) { -it / 3 }
+            }
+        },
+        popEnterTransition = {
+            if (!motion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(JiweiMotion.FastDurationMs)) +
+                    slideInHorizontally(
+                        animationSpec = tween(
+                            durationMillis = JiweiMotion.MediumDurationMs,
+                            easing = JiweiMotion.DecelerateEasing,
+                        ),
+                    ) { -it / 3 }
+            }
+        },
+        popExitTransition = {
+            if (!motion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(JiweiMotion.FastDurationMs)) +
+                    slideOutHorizontally(
+                        animationSpec = tween(
+                            durationMillis = JiweiMotion.MediumDurationMs,
+                            easing = JiweiMotion.StandardEasing,
+                        ),
+                    ) { it }
+            }
+        },
+    ) {
+        composable(JiweiRoutes.HOME) {
+            HomePage(
+                onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
+                onOpenSubject = { type ->
+                    navController.navigate(JiweiRoutes.subject(type))
+                },
+            )
+        }
+
+        composable(JiweiRoutes.SETTINGS) {
+            SettingsPage(
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = "subject/{type}",
+            arguments = listOf(navArgument("type") { type = NavType.StringType }),
+        ) { entry ->
+            val type = entry.stringArg("type")
+            SubjectPage(
+                type = type,
+                onBack = { navController.popBackStack() },
+                onOpenDeck = { fileName ->
+                    navController.navigate(JiweiRoutes.deck(type, fileName))
+                },
+            )
+        }
+
+        composable(
+            route = "deck/{type}/{fileName}",
+            arguments = listOf(
+                navArgument("type") { type = NavType.StringType },
+                navArgument("fileName") { type = NavType.StringType },
+            ),
+        ) { entry ->
+            val type = entry.stringArg("type")
+            val fileName = entry.stringArg("fileName")
+            DeckPage(
+                type = type,
+                fileName = fileName,
+                onBack = { navController.popBackStack() },
+                onOpenWord = { wordIndex ->
+                    navController.navigate(JiweiRoutes.word(type, fileName, wordIndex))
+                },
+                onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
+            )
+        }
+
+        composable(
+            route = "word/{type}/{fileName}/{wordIndex}",
+            arguments = listOf(
+                navArgument("type") { type = NavType.StringType },
+                navArgument("fileName") { type = NavType.StringType },
+                navArgument("wordIndex") { type = NavType.IntType },
+            ),
+        ) { entry ->
+            val type = entry.stringArg("type")
+            val fileName = entry.stringArg("fileName")
+            val wordIndex = entry.arguments?.getInt("wordIndex") ?: 0
+            WordPage(
+                type = type,
+                fileName = fileName,
+                wordIndex = wordIndex,
+                onBack = { navController.popBackStack() },
+                onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
+            )
+        }
+    }
+}
+
+private fun NavBackStackEntry.stringArg(name: String): String =
+    Uri.decode(arguments?.getString(name).orEmpty())

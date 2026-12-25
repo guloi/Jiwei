@@ -1,0 +1,109 @@
+# Jiwei 积微
+
+一个以科目 JSON 驱动的 Android 学习应用。
+
+- 应用名：**Jiwei**（积微）
+- 包名：`com.kus.jiwei`
+- 仓库：<https://github.com/guloi/Jiwei>
+- 技术栈：Kotlin 2.4.10 · AGP 9.4.1 · Gradle 9.6.1 · Jetpack Compose · Material 3
+- 最低系统：Android 8.0（API 26）
+- 目标/编译 SDK：37
+
+## 当前功能
+
+- 首页科目列表：按科目文件夹聚合，展示词集数和词条数。
+- 科目 JSON 导入：通过系统文件选择器导入，支持单个 `word` 或 `words` 数组。
+- 词义补全：微软 Translator API v3，批量补全缺失释义并写回内部 JSON。
+- AI 解释：OpenAI 兼容的 `/chat/completions`，在单词页按需生成。
+- 设置：主题、SPEC 2021 / 2025 / 2026、莫奈动态取色、色彩风格、强调色预设、功能开关、API 配置、设置导入导出。
+- 数据位置：
+  - `data/subjects/<type>/<file>.json`
+  - `data/settings/setting.json`
+- 所有 Kotlin 代码都在根目录 `lib/` 下，页面集中在 `lib/pages/`。
+
+JSON 文档：[docs/json.md](docs/json.md)，文档站 [docs/](docs/)。
+
+## 目录
+
+```text
+lib/
+  main/         应用入口、导航、依赖容器
+  Activity/     MainActivity
+  pages/        各页面与 ViewModel
+  ui/           theme + 共享组件
+  data/         JSON 存储、设置/科目仓库、SAF 读写
+  network/      微软翻译与 AI 客户端
+  model/        可序列化模型与设置模型
+  feature/      声明式功能开关注册
+docs/           VitePress 文档
+.github/workflows/
+  build.yml     软件构建与 CI prerelease
+  site.yml      文档站部署
+src/main/       AndroidManifest 与资源（非业务代码）
+```
+
+`lib` 是 Gradle 自定义的 Kotlin 源码根，功能目录按 `lib/<功能>/` 组织；
+包名统一使用 `com.kus.jiwei.<功能>`。
+
+## 本地构建
+
+需要 JDK 17、Android SDK 37 和 Gradle 9.6.1。
+
+```bash
+gradle assembleRelease
+```
+
+输出在 `build/outputs/apk/release/`。仓库暂未提交 Gradle wrapper，CI 使用
+`gradle/actions/setup-gradle` 安装 Gradle 9.6.1。
+
+## 签名
+
+与 LyricPatch 复用同一把签名 key：
+
+`/sdcard/githubRespon/repo-lyricPatchKey/lyricpatch.jks`
+
+本仓库不提交 `.jks`。CI 使用和 LyricPatch 相同的一组 secrets：
+
+- `KEYSTORE_BASE64`
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
+
+只要四个都配置了，`build.yml` 会解码出 `jiwei.jks` 并用它签名 release；
+任何一个没配，都会回退到 debug 签名，预发布包仍可直接安装。
+
+## CI
+
+- `build.yml`
+  - push `main`：构建 `assembleRelease`，删除旧的 `ci` release 后发布新的 `ci` 预发布，正文包含“自动构建”。
+  - `workflow_dispatch`：`tag` 输入框可选；填了就按该 tag 发布正式 release，不填就按 CI 预发布处理。
+  - 推 tag：按该 tag 发布正式 release。
+  - 文档/站点相关路径的 push 不会触发 App 构建。
+- `site.yml`
+  - 只在 `docs/**` 等路径变化时构建 VitePress 并部署 GitHub Pages。
+  - 需要仓库开启 Pages（Source 选 GitHub Actions），并把自定义域名设为
+    `docs-jiwei.kusilk.de5.net`（或你之后决定的其他域名）。
+  - `docs/public/CNAME` 已按 `docs-jiwei.kusilk.de5.net` 预填。
+
+## 数据格式
+
+详见 [docs/json.md](docs/json.md)。最小文件只需要：
+
+```json
+{
+  "type": "english",
+  "word": "apple"
+}
+```
+
+或者：
+
+```json
+{
+  "type": "english",
+  "words": ["apple", "banana"]
+}
+```
+
+App 里导入后会被规范化并保存到 `data/subjects/english/<filename>.json`。
+JSON 的读写全部走 `kotlinx.serialization`，不手写字符串解析或切分。

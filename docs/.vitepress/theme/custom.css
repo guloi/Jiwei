@@ -1,0 +1,307 @@
+/* Jiwei docs / site theme — 与 kusilk.de5.net 同一套配色 */
+
+:root {
+  --vp-font-family-base: "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+    "Hiragino Sans GB", system-ui, -apple-system, sans-serif;
+  --vp-font-family-mono: "JetBrains Mono", "SFMono-Regular", Consolas,
+    "Liberation Mono", monospace;
+
+  --vp-c-brand-1: #5e7d17;
+  --vp-c-brand-2: #88b028;
+  --vp-c-brand-3: #4b6410;
+  --vp-c-brand-soft: rgba(94, 125, 23, 0.12);
+  --vp-c-brand-softer: rgba(94, 125, 23, 0.06);
+
+  --vp-c-bg: #f9fbe9;
+  --vp-c-bg-alt: #f1f6dc;
+  --vp-c-bg-soft: #e8f0cb;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-gutter: #f1f6dc;
+  --vp-c-divider: rgba(94, 125, 23, 0.14);
+  --vp-c-border: rgba(94, 125, 23, 0.22);
+  --vp-c-text-1: #1e2410;
+  --vp-c-text-2: #4c5737;
+  --vp-c-text-3: #7a8565;
+
+  --vp-code-block-bg: #f1f6e0;
+  --vp-code-bg: rgba(94, 125, 23, 0.10);
+  --vp-code-color: var(--vp-c-brand-1);
+  --vp-code-line-highlight-color: rgba(94, 125, 23, 0.10);
+
+  --vp-nav-bg-color: rgba(249, 251, 233, 0.88);
+  --vp-sidebar-bg-color: #f9fbe9;
+
+  --vp-button-brand-border: transparent;
+  --vp-button-brand-text: #fff;
+  --vp-button-brand-bg: #5e7d17;
+  --vp-button-brand-hover-border: transparent;
+  --vp-button-brand-hover-text: #fff;
+  --vp-button-brand-hover-bg: #4b6410;
+  --vp-button-brand-active-border: transparent;
+  --vp-button-brand-active-text: #fff;
+  --vp-button-brand-active-bg: #3f540d;
+
+  --jw-card-shadow: rgba(60, 76, 15, 0.13);
+  --jw-scroll-thumb: rgba(94, 125, 23, 0.32);
+  --jw-scroll-thumb-hover: rgba(94, 125, 23, 0.56);
+}
+
+.dark {
+  --vp-c-brand-1: #cbe66a;
+  --vp-c-brand-2: #b5d84e;
+  --vp-c-brand-3: #9fbf38;
+  --vp-c-brand-soft: rgba(181, 216, 78, 0.18);
+  --vp-c-brand-softer: rgba(181, 216, 78, 0.10);
+
+  --vp-c-bg: #10140a;
+  --vp-c-bg-alt: #161b0c;
+  --vp-c-bg-soft: #1d2410;
+  --vp-c-bg-elv: #242c15;
+  --vp-c-gutter: #0a0d06;
+  --vp-c-divider: rgba(203, 230, 106, 0.15);
+  --vp-c-border: rgba(203, 230, 106, 0.22);
+  --vp-c-text-1: #f0f4e2;
+  --vp-c-text-2: #c9d3b4;
+  --vp-c-text-3: #98a480;
+
+  --vp-code-block-bg: #141a0c;
+  --vp-code-bg: rgba(203, 230, 106, 0.12);
+  --vp-code-color: #e2f0c0;
+  --vp-code-line-highlight-color: rgba(181, 216, 78, 0.18);
+
+  --vp-nav-bg-color: rgba(16, 20, 10, 0.88);
+  --vp-sidebar-bg-color: #10140a;
+
+  --jw-card-shadow: rgba(0, 0, 0, 0.32);
+  --jw-scroll-thumb: rgba(203, 230, 106, 0.26);
+  --jw-scroll-thumb-hover: rgba(203, 230, 106, 0.48);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: rgba(136, 176, 40, 0.26);
+}
+
+body {
+  background-color: var(--vp-c-bg);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--jw-scroll-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--jw-scroll-thumb);
+  background-clip: content-box;
+}
+
+.VPHero .name,
+.VPHero .text {
+  letter-spacing: -0.03em;
+}
+
+.VPHero .text {
+  font-weight: 700;
+}
+
+.VPHero .tagline {
+  max-width: 640px;
+  margin-inline: auto;
+  line-height: 1.8;
+  color: var(--vp-c-text-2);
+}
+
+@media (min-width: 960px) {
+  .VPHero .tagline {
+    margin-inline: 0;
+  }
+}
+
+.VPHero .image-src {
+  filter: drop-shadow(0 24px 60px rgba(94, 125, 23, 0.35));
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.4s ease;
+}
+
+.VPHero .image-src:hover {
+  transform: translateY(-6px) rotate(-3deg);
+}
+
+.VPButton {
+  font-weight: 600;
+}
+
+.VPButton.alt {
+  border-color: var(--vp-c-border);
+  background: var(--vp-c-bg-elv);
+  color: var(--vp-c-brand-1);
+}
+
+.VPButton.alt:hover {
+  border-color: var(--vp-c-brand-2);
+  background: var(--vp-c-brand-softer);
+}
+
+.VPFeatures .VPFeature {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 18px;
+  background: var(--vp-c-bg-elv);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.VPFeatures .VPFeature::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--vp-c-brand-2);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.VPFeatures .VPFeature:hover {
+  transform: translateY(-4px);
+  border-color: var(--vp-c-brand-2);
+  box-shadow: 0 20px 45px var(--jw-card-shadow);
+}
+
+.VPFeatures .VPFeature:hover::before {
+  opacity: 1;
+}
+
+.VPFeatures .title {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.VPFeatures .details {
+  color: var(--vp-c-text-2);
+  line-height: 1.75;
+}
+
+.vp-doc h1 {
+  letter-spacing: -0.03em;
+}
+
+.vp-doc h1::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 4px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--vp-c-brand-2);
+}
+
+.vp-doc h2 {
+  position: relative;
+  margin-top: 44px;
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.vp-doc h2::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 0.9em;
+  margin-right: 10px;
+  border-radius: 999px;
+  background: var(--vp-c-brand-2);
+  vertical-align: -0.08em;
+}
+
+.vp-doc h3 {
+  margin-top: 30px;
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.78;
+}
+
+.vp-doc strong {
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc a {
+  text-underline-offset: 3px;
+}
+
+.vp-doc :not(pre) > code {
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-weight: 500;
+}
+
+.vp-doc blockquote {
+  border-left: 3px solid var(--vp-c-brand-2);
+  border-radius: 0 12px 12px 0;
+  padding: 8px 16px;
+  background: var(--vp-c-brand-softer);
+}
+
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 14px;
+}
+
+.vp-doc th {
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc tr:nth-child(2n) {
+  background: var(--vp-c-bg-alt);
+}
+
+.custom-block {
+  border-width: 1px;
+  border-radius: 14px;
+  padding: 14px 18px;
+}
+
+.custom-block-title {
+  font-weight: 700;
+}
+
+.custom-block.tip {
+  border-color: var(--vp-c-brand-soft);
+  background: var(--vp-c-brand-softer);
+}
+
+.VPNavBar {
+  backdrop-filter: saturate(160%) blur(16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .VPFeatures .VPFeature,
+  .VPHero .image-src {
+    transition: none;
+  }
+
+  .VPFeatures .VPFeature:hover,
+  .VPHero .image-src:hover {
+    transform: none;
+  }
+}

@@ -1,0 +1,140 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+    paths-ignore:
+      - 'docs/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'tag'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Resolve tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          name="$(printf '%s' "$INPUT_TAG" | tr -d '[:space:]')"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 复用 LyricPatch 的签名 key：
+      # 把 repo-lyricPatchKey/lyricpatch.jks 转 base64 存进本仓库 secrets.KEYSTORE_BASE64。
+      # 没配 secret 时跳过，build.gradle.kts 会回退到 debug 签名。
+      - name: Decode keystore
+        if: env.KEYSTORE_BASE64 != ''
+        shell: bash
+        run: echo "$KEYSTORE_BASE64" | base64 -d > jiwei.jks
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.6.1'
+
+      - name: Assemble
+        shell: bash
+        env:
+          KEYSTORE_FILE: jiwei.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Read version
+        id: ver
+        shell: bash
+        run: |
+          code=$(sed -n 's/^app.versionCode=//p' gradle.properties | head -1)
+          name=$(sed -n 's/^app.versionName=//p' gradle.properties | head -1)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Rename APK
+        shell: bash
+        run: |
+          for f in build/outputs/apk/release/*.apk; do
+            [ -e "$f" ] || continue
+            mv "$f" "Jiwei-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}.apk"
+          done
+          ls -lh Jiwei-*.apk
+
+      - name: Build log tail
+        if: failure()
+        shell: bash
+        run: tail -n 200 build.log || true
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-log
+          if-no-files-found: ignore
+          retention-days: 7
+          path: build.log
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Jiwei-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}
+          path: build/outputs/apk/release/*.apk
+
+      # 分支 push / 手动运行但没填 tag：先删旧 ci（含 tag），再发新的 prerelease。
+      - name: Delete old CI release
+        if: github.ref_type == 'branch' && steps.tag.outputs.name == ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release delete ci --yes --cleanup-tag || true
+
+      - name: Publish CI build
+        if: github.ref_type == 'branch' && steps.tag.outputs.name == ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci
+          name: CI 自动构建
+          prerelease: true
+          overwrite_files: true
+          make_latest: false
+          fail_on_unmatched_files: false
+          body: |
+            此为 CI 自动构建，不是正式发布版本。
+            versionName: ${{ steps.ver.outputs.name }}
+            versionCode: ${{ steps.ver.outputs.code }}
+            提交：`${{ github.sha }}`
+            分支：`${{ github.ref_name }}`
+          files: build/outputs/apk/release/*.apk
+
+      # 推 tag，或手动运行填了 tag：发正式 release。
+      - name: Publish release
+        if: github.ref_type == 'tag' || steps.tag.outputs.name != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name != '' && steps.tag.outputs.name || github.ref_name }}
+          name: ${{ steps.tag.outputs.name != '' && steps.tag.outputs.name || github.ref_name }}
+          overwrite_files: true
+          make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: build/outputs/apk/release/*.apk
