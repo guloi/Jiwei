@@ -77,11 +77,12 @@ jobs:
       - name: Rename APK
         shell: bash
         run: |
-          for f in build/outputs/apk/release/*.apk; do
+          cd build/outputs/apk/release
+          for f in *.apk; do
             [ -e "$f" ] || continue
             mv "$f" "Jiwei-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}.apk"
           done
-          ls -lh Jiwei-*.apk
+          ls -lh
 
       - name: Build log tail
         if: failure()
@@ -101,6 +102,7 @@ jobs:
         with:
           name: Jiwei-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}
           path: build/outputs/apk/release/*.apk
+          if-no-files-found: error
 
       # 分支 push / 手动运行但没填 tag：先删旧 ci（含 tag），再发新的 prerelease。
       - name: Delete old CI release
@@ -118,7 +120,7 @@ jobs:
           prerelease: true
           overwrite_files: true
           make_latest: false
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           body: |
             此为 CI 自动构建，不是正式发布版本。
             versionName: ${{ steps.ver.outputs.name }}
@@ -137,5 +139,5 @@ jobs:
           overwrite_files: true
           make_latest: true
           generate_release_notes: true
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           files: build/outputs/apk/release/*.apk
