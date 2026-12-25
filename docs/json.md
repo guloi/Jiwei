@@ -89,6 +89,8 @@ data/
       words-2.json
   settings/
     setting.json
+  progress/
+    progress.json
 ```
 
 所以中文、音标、释义、例句和 AI 解释在下次打开时都还在。
@@ -120,15 +122,34 @@ data/
     "targetLanguage": "zh-Hans"
   },
   "ai": {
-    "baseUrl": "https://api.openai.com/v1",
-    "model": "gpt-4o-mini",
+    "baseUrl": "",
+    "model": "",
     "apiKey": "",
     "systemPrompt": "默认提示词"
+  },
+  "speech": {
+    "apiKey": "",
+    "region": "",
+    "voice": ""
   }
 }
 ```
 
 设置页导出的就是这个结构；导入时未知字段会被忽略，缺失字段回退到默认值。
+`ai.baseUrl` 和 `ai.model` 不再有默认值；加载旧设置时，如果仍是旧版默认的
+`https://api.openai.com/v1` 和 `gpt-4o-mini`，会被清空。
+
+`progress/progress.json` 是应用自己维护的续读位置，结构大致为：
+
+```json
+{
+  "lastWords": {
+    "english/words.json": 1
+  }
+}
+```
+
+键是 `<type>/<fileName>`，值是词条下标；删除文件或删除词集会同步清掉对应位置。
 
 ::: warning 密钥
 `apiKey` 以明文保存。不要把导出的设置文件发给别人，也不要把带 Key 的设置文件提交到仓库。
@@ -136,5 +157,6 @@ data/
 
 ## 类型
 
-目前 `english` 会启用微软翻译和单词页的 AI 解释。其它 `type` 仍然可以作为普通词条列表导入、查看和翻译；
+目前只对 `english` 向微软翻译传入 `from=en`；其他 `type` 不指定源语言。
+朗读默认音色会按类型选择（`english` 用英语，其他类型用中文），也可在设置里自定义。
 以后新增科目类型时，只需要在这里补充对应说明。

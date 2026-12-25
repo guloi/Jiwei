@@ -24,14 +24,18 @@ features:
     details: 每门科目一个文件夹，每份词集一个 JSON；数据全部从外部导入，应用不内置题库。
   - title: 词义补全
     details: 词条缺少 meaning 时，用微软 Translator API 批量补全，并写回本机 JSON。
+  - title: 继续上次
+    details: 记下每个词集最后位于哪条；单词页支持上一个/下一个，词集页一键继续。
+  - title: 微软朗读
+    details: 单词页一键调用 Azure AI Speech；Speech Key 可独立填写或复用微软翻译配置。
   - title: AI 解释
-    details: 单词页按需生成解释；接口兼容 OpenAI，Base URL、模型、Key 和默认提示词都可改。
+    details: 接口兼容 OpenAI；Base URL、模型、Key 和默认提示词都可改，不再预填默认地址和模型。
   - title: Material 3 Expressive
     details: SPEC 2021 / 2025 / 2026 色彩标准，莫奈动态取色，以及多种风格和强调色预设。
   - title: 缓动与弹动
-    details: 页面过渡、卡片按压和内容展开都带缓动，按下卡片会轻轻弹一下。
+    details: 页面过渡、卡片按压、内容展开和设置折叠都带缓动；已启用预测性返回手势。
   - title: 本机存储
-    details: 科目在 data/subjects/，设置在 data/settings/setting.json；设置可导入导出。
+    details: 科目、设置和续读位置都在本机；导入的 JSON 词集可在词集页删除，设置可导入导出。
 ---
 
 ## 它是什么
@@ -55,6 +59,8 @@ data/
       words.json
   settings/
     setting.json
+  progress/
+    progress.json
 ```
 
 这些都是应用内部存储，卸载应用或在系统里清除应用数据会一起删除。
