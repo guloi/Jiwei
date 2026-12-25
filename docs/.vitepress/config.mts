@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'Jiwei 积微',
-  description: '以科目 JSON 驱动的 Android 学习应用',
+  description: '以英语词集 JSON 驱动的 Android 学习应用',
   head: [
     ['link', { rel: 'icon', href: '/logo.svg', type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#5e7d17' }]
@@ -14,6 +14,7 @@ export default defineConfig({
       { text: '首页', link: '/' },
       { text: '使用说明', link: '/guide' },
       { text: 'JSON 格式', link: '/json' },
+      { text: '示意图', link: '/diagram' },
       { text: 'GitHub', link: 'https://github.com/guloi/Jiwei' }
     ],
     sidebar: [
@@ -21,7 +22,8 @@ export default defineConfig({
         text: '文档',
         items: [
           { text: '使用说明', link: '/guide' },
-          { text: 'JSON 格式', link: '/json' }
+          { text: 'JSON 格式', link: '/json' },
+          { text: '示意图格式', link: '/diagram' }
         ]
       }
     ],

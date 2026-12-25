@@ -1,7 +1,10 @@
 # JSON 格式
 
-Jiwei 的科目数据全部来自外部 JSON。应用内置的解析器只认字段，不认文件名；
+Jiwei 的英语词集数据全部来自外部 JSON。应用内置的解析器只认字段，不认文件名；
 文件名只用来生成默认的词集名。
+
+应用只支持英语词集。`type` 可以省略，省略时按 `english` 处理；
+如果填写了其他类型，导入时会报错。
 
 ## 最小示例
 
@@ -9,7 +12,6 @@ Jiwei 的科目数据全部来自外部 JSON。应用内置的解析器只认字
 
 ```json
 {
-  "type": "english",
   "word": "apple"
 }
 ```
@@ -18,18 +20,17 @@ Jiwei 的科目数据全部来自外部 JSON。应用内置的解析器只认字
 
 ```json
 {
-  "type": "english",
   "words": ["apple", "banana", "curious"]
 }
 ```
 
 `words` 里的元素可以是字符串，也可以是带 `word` 的对象。
+如果想显式写类型，可以加上 `"type": "english"`。
 
 ## 完整示例
 
 ```json
 {
-  "type": "english",
   "name": "四级核心词",
   "description": "每天背一点，慢慢来。",
   "words": [
@@ -58,7 +59,7 @@ Jiwei 的科目数据全部来自外部 JSON。应用内置的解析器只认字
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `type` | 是 | 科目类型，例如 `english`。会转成小写和安全目录名。 |
+| `type` | 否 | 目前只接受 `english`；省略时默认为 `english`，其他值会报错。 |
 | `name` | 否 | 词集显示名；不填时用文件名。 |
 | `description` | 否 | 词集说明。 |
 | `word` | 二选一 | 顶层只有一个词条时使用，和 `words` 二选一。 |
@@ -68,18 +69,19 @@ Jiwei 的科目数据全部来自外部 JSON。应用内置的解析器只认字
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `word` | 是 | 单词/词条文本。空字符串会被跳过。 |
+| `word` | 是 | 英语单词/词条文本。空字符串会被跳过。 |
 | `phonetic` | 否 | 音标；也接受 `pronunciation`。 |
 | `meaning` | 否 | 释义；也接受 `translation`、`definition`。不填则尝试用微软翻译补全。 |
 | `example` | 否 | 例句；也接受 `sentence`。 |
 | `note` | 否 | 笔记；也接受 `remark`。 |
 | `aiExplanation` | 否 | AI 解释；也接受 `explanation`。 |
+| `aiDiagram` | 否 | AI 示意图 JSON；也接受 `diagram`。格式见 [示意图格式](/diagram)。 |
 
 不在表里的字段会被解析器忽略，不会报错。文件编码必须是 UTF-8。
 
 ## 内部存储
 
-导入后应用会按 `type` 建目录，并在里面保存规范化后的 JSON：
+导入后应用会在英语目录里保存规范化后的 JSON：
 
 ```text
 data/
@@ -93,8 +95,11 @@ data/
     progress.json
 ```
 
-所以中文、音标、释义、例句和 AI 解释在下次打开时都还在。
+所以中文、音标、释义、例句、AI 解释和 AI 示意图在下次打开时都还在。
 文件写入使用原子替换，避免写到一半时损坏。
+
+AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对象。
+外部 JSON 里也可以直接写示意图对象，导入时会被转换。
 
 ## 设置文件
 
@@ -107,6 +112,7 @@ data/
     "colorSpec": "SPEC_2025",
     "colorStyle": "EXPRESSIVE",
     "accent": "LIME",
+    "customAccent": 4284382487,
     "dynamicColor": false
   },
   "features": {
@@ -125,7 +131,10 @@ data/
     "baseUrl": "",
     "model": "",
     "apiKey": "",
-    "systemPrompt": "默认提示词"
+    "systemPrompt": "默认提示词",
+    "explanationMode": "DETAILED",
+    "customPrompt": "",
+    "answerMode": "API"
   },
   "speech": {
     "apiKey": "",
@@ -136,8 +145,13 @@ data/
 ```
 
 设置页导出的就是这个结构；导入时未知字段会被忽略，缺失字段回退到默认值。
-`ai.baseUrl` 和 `ai.model` 不再有默认值；加载旧设置时，如果仍是旧版默认的
-`https://api.openai.com/v1` 和 `gpt-4o-mini`，会被清空。
+
+- `ai.baseUrl`、`ai.model` 不再有默认值；加载旧设置时，如果仍是旧版默认的
+  `https://api.openai.com/v1` 和 `gpt-4o-mini`，会被清空。
+- `ai.explanationMode` 可以是 `BRIEF`、`DETAILED`、`CUSTOM`。
+- `ai.answerMode` 可以是 `API`、`CLIENT`。
+- `ai.customPrompt` 是选择“自定义”风格时追加的要求。
+- `customAccent` 是自定义强调色的 ARGB 数值，用于“强调色预设 → 自定义”。
 
 `progress/progress.json` 是应用自己维护的续读位置，结构大致为：
 
@@ -155,8 +169,7 @@ data/
 `apiKey` 以明文保存。不要把导出的设置文件发给别人，也不要把带 Key 的设置文件提交到仓库。
 :::
 
-## 类型
+## 英语专用
 
-目前只对 `english` 向微软翻译传入 `from=en`；其他 `type` 不指定源语言。
-朗读默认音色会按类型选择（`english` 用英语，其他类型用中文），也可在设置里自定义。
-以后新增科目类型时，只需要在这里补充对应说明。
+翻译固定向微软翻译传入 `from=en`；朗读默认音色固定是 `en-US-JennyNeural`，
+也可以在设置里改成其他 Azure 语音。AI 余额目前识别 DeepSeek 和 OpenRouter 的官方域名。

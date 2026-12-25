@@ -474,8 +474,10 @@ fun SettingsPage(
                 SettingsSection(title = "数据") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "科目数据存放在 data/subjects/<类型>/ 下，设置存放在 data/settings/setting.json。" +
-                                "API Key 为明文保存，请勿把导出的设置文件发给别人。",
+                            text = "英语词集存放在 data/subjects/english/ 下，" +
+                                "设置存放在 data/settings/setting.json，续读位置在 " +
+                                "data/progress/progress.json。API Key 为明文保存，" +
+                                "请勿把导出的设置文件发给别人。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

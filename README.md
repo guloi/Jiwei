@@ -1,6 +1,6 @@
 # Jiwei 积微
 
-一个以科目 JSON 驱动的 Android 学习应用。
+一个以英语词集 JSON 驱动的 Android 学习应用。
 
 - 应用名：**Jiwei**（积微）
 - 包名：`com.kus.jiwei`
@@ -11,18 +11,23 @@
 
 ## 当前功能
 
-- 首页科目列表：按科目文件夹聚合，展示词集数和词条数。
-- 科目 JSON 导入：通过系统文件选择器导入，支持单个 `word` 或 `words` 数组。
+- 首页英语词集列表：展示词集数和词条数。
+- 英语 JSON 导入：通过系统文件选择器导入，支持单个 `word` 或 `words` 数组；`type` 可省略，目前只接受 `english`。
 - 词义补全：微软 Translator API v3，批量补全缺失释义并写回内部 JSON。
-- AI 解释：OpenAI 兼容的 `/chat/completions`，在单词页按需生成。
-- 设置：主题、SPEC 2021 / 2025 / 2026、莫奈动态取色、色彩风格、强调色预设、功能开关、API 配置、设置导入导出。
+- 单词导航：词集页“继续”回到上次词条；单词页支持“上一个 / 下一个”。
+- 删除：词集页右上角可删除导入的 JSON。
+- 朗读与默写：单词页支持微软语音朗读，以及看释义输入单词的默写模式。
+- AI 解释：OpenAI 兼容接口；支持简略/详细/自定义风格；AI 可用函数绘图和文字标注输出示意图；可切换 DeepSeek 客户端跳转；可显示 DeepSeek / OpenRouter 余额。
+- 外观：主题、SPEC 2021 / 2025 / 2026、莫奈动态取色、色彩风格、强调色预设与自定义强调色。
+- 设置：功能开关、翻译 / AI / 朗读 API 配置、设置导入导出；AI 的 Base URL 和模型不再预填。
 - 数据位置：
-  - `data/subjects/<type>/<file>.json`
+  - `data/subjects/english/<file>.json`
   - `data/settings/setting.json`
+  - `data/progress/progress.json`
 - 所有 Kotlin 代码都在根目录 `lib/` 下，页面集中在 `lib/pages/`。
 - release 构建开启 R8（代码压缩/混淆 + 资源收缩），规则见 `proguard-rules.pro`。
 
-JSON 文档：[docs/json.md](docs/json.md)，文档站 [docs/](docs/)。
+JSON 文档：[docs/json.md](docs/json.md)，示意图 DSL：[docs/diagram.md](docs/diagram.md)，文档站 [docs/](docs/)。
 
 ## 目录
 
@@ -32,8 +37,10 @@ lib/
   Activity/     MainActivity
   pages/        各页面与 ViewModel
   ui/           theme + 共享组件
-  data/         JSON 存储、设置/科目仓库、SAF 读写
-  network/      微软翻译与 AI 客户端
+  data/         JSON 存储、设置/英语词集仓库、SAF 读写
+  network/      微软翻译、AI、朗读与 AI 余额客户端
+  audio/        朗读音频播放
+  math/         函数图像表达式解析
   model/        可序列化模型与设置模型
   feature/      声明式功能开关注册
 docs/           VitePress 文档
@@ -108,4 +115,5 @@ gradle assembleRelease
 ```
 
 App 里导入后会被规范化并保存到 `data/subjects/english/<filename>.json`。
+`type` 可以省略，省略时按 `english` 处理；其他类型会被拒绝。
 JSON 的读写全部走 `kotlinx.serialization`，不手写字符串解析或切分。
