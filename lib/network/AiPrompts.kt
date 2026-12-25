@@ -60,7 +60,7 @@ object AiPrompts {
           "xMin": -5, "xMax": 5, "yMin": -5, "yMax": 5,
           "showAxes": true, "showGrid": false,
           "commands": [
-            {"type":"function","expr":"x^2","xMin":-3,"xMax":3,"color":"#5e7d17","width":2},
+            {"type":"function","expr":"x^2","xMin":-3,"xMax":3,"color":"#5e7d17","strokeWidth":2},
             {"type":"line","x1":-3,"y1":0,"x2":3,"y2":0},
             {"type":"arrow","x1":0,"y1":0,"x2":0,"y2":3},
             {"type":"circle","cx":0,"cy":0,"r":1,"fill":false},
@@ -74,7 +74,7 @@ object AiPrompts {
         - 坐标 x 向右、y 向上；xMin/xMax/yMin/yMax 是显示范围，showAxes 控制坐标轴，showGrid 控制网格。
         - function 用 expr 画 y=f(x)，支持 x、数字、+ - * / ^、括号，以及 sin/cos/tan/sqrt/abs/exp/ln/log/log10/log2/floor/ceil/round 等函数和 pi/e 常量；乘法写成 *（如 2*x）。xMin/xMax 可覆盖该条曲线的绘制范围。
         - line/arrow 给起点和终点；circle 给 cx/cy/r；rect 的 x/y 是左下角；polygon 默认闭合；point 画点；text 在坐标处显示文字，x/y 是文字中心，align 可选 left/center/right。
-        - color 用 #RRGGBB，可省略；width 是线宽，size 是字号；省略时用主题默认值。
+        - color 用 #RRGGBB，可省略；strokeWidth 是线宽，size 是字号；省略时用主题默认值。rect 的 width/height 是矩形尺寸。
         - 每道题最多一个示意图；不需要图时不要输出这个代码块。正文仍然保持纯文本，示意图代码块是唯一例外。
         """.trimIndent()
 }

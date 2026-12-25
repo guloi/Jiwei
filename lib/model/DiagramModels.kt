@@ -46,7 +46,7 @@ data class FunctionPlotCommand(
     val xMin: Double? = null,
     val xMax: Double? = null,
     val color: String? = null,
-    val width: Float? = null,
+    val strokeWidth: Float? = null,
 ) : DrawCommand
 
 @Serializable
@@ -57,7 +57,7 @@ data class LineCommand(
     val x2: Double,
     val y2: Double,
     val color: String? = null,
-    val width: Float? = null,
+    val strokeWidth: Float? = null,
 ) : DrawCommand
 
 @Serializable
@@ -68,7 +68,7 @@ data class ArrowCommand(
     val x2: Double,
     val y2: Double,
     val color: String? = null,
-    val width: Float? = null,
+    val strokeWidth: Float? = null,
 ) : DrawCommand
 
 @Serializable
@@ -79,7 +79,7 @@ data class CircleCommand(
     val r: Double,
     val color: String? = null,
     val fill: Boolean = false,
-    val width: Float? = null,
+    val strokeWidth: Float? = null,
 ) : DrawCommand
 
 @Serializable
@@ -91,7 +91,7 @@ data class RectCommand(
     val height: Double,
     val color: String? = null,
     val fill: Boolean = false,
-    val width: Float? = null,
+    val strokeWidth: Float? = null,
 ) : DrawCommand
 
 @Serializable
@@ -101,7 +101,7 @@ data class PolygonCommand(
     val closed: Boolean = true,
     val color: String? = null,
     val fill: Boolean = false,
-    val width: Float? = null,
+    val strokeWidth: Float? = null,
 ) : DrawCommand
 
 @Serializable

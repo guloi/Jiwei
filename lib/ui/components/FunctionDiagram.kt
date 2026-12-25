@@ -52,8 +52,6 @@ import kotlin.math.sin
 
 private data class SampledFunction(
     val points: List<Pair<Double, Double>>,
-    val color: String?,
-    val width: Float?,
 )
 
 private data class PreparedDiagram(
@@ -190,7 +188,6 @@ private fun DrawScope.drawDiagram(
                             mapX = ::mapX,
                             mapY = ::mapY,
                             defaultColor = functionColor,
-                            strokeWidth = 2.dp.toPx(),
                         )
                     }
                 }
@@ -203,7 +200,7 @@ private fun DrawScope.drawDiagram(
                             color = parseColor(command.color, lineColor),
                             start = Offset(mapX(command.x1), mapY(command.y1)),
                             end = Offset(mapX(command.x2), mapY(command.y2)),
-                            strokeWidth = strokeWidth(command.width).dp.toPx(),
+                            strokeWidth = strokeWidth(command.strokeWidth).dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                     }
@@ -216,7 +213,7 @@ private fun DrawScope.drawDiagram(
                         val start = Offset(mapX(command.x1), mapY(command.y1))
                         val end = Offset(mapX(command.x2), mapY(command.y2))
                         val color = parseColor(command.color, lineColor)
-                        val width = strokeWidth(command.width).dp.toPx()
+                        val width = strokeWidth(command.strokeWidth).dp.toPx()
                         drawLine(color, start, end, width, cap = StrokeCap.Round)
                         drawArrowHead(
                             end = end,
@@ -238,7 +235,7 @@ private fun DrawScope.drawDiagram(
                             color = parseColor(command.color, functionColor),
                             topLeft = Offset(centerX - radiusX, centerY - radiusY),
                             size = Size(radiusX * 2f, radiusY * 2f),
-                            style = shapeStyle(command.fill, command.width),
+                            style = shapeStyle(command.fill, command.strokeWidth),
                         )
                     }
                 }
@@ -255,7 +252,7 @@ private fun DrawScope.drawDiagram(
                             color = parseColor(command.color, lineColor),
                             topLeft = Offset(min(x1, x2), min(y1, y2)),
                             size = Size(abs(x2 - x1), abs(y2 - y1)),
-                            style = shapeStyle(command.fill, command.width),
+                            style = shapeStyle(command.fill, command.strokeWidth),
                         )
                     }
                 }
@@ -279,7 +276,7 @@ private fun DrawScope.drawDiagram(
                                 path,
                                 color,
                                 style = Stroke(
-                                    width = strokeWidth(command.width).dp.toPx(),
+                                    width = strokeWidth(command.strokeWidth).dp.toPx(),
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round,
                                 ),
@@ -346,7 +343,6 @@ private fun DrawScope.drawFunction(
     mapX: (Double) -> Float,
     mapY: (Double) -> Float,
     defaultColor: Color,
-    strokeWidth: Float,
 ) {
     if (sampled.points.isEmpty()) return
     val path = Path()
@@ -376,7 +372,7 @@ private fun DrawScope.drawFunction(
         path = path,
         color = parseColor(command.color, defaultColor),
         style = Stroke(
-            width = strokeWidth(command.width).dp.toPx(),
+            width = strokeWidth(command.strokeWidth).dp.toPx(),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
         ),
@@ -482,7 +478,7 @@ private fun prepareDiagram(spec: DiagramSpec): PreparedDiagram {
         .map { command ->
             val expression = runCatching { MathExpression.parse(command.expr) }.getOrNull()
             if (expression == null) {
-                SampledFunction(emptyList(), command.color, command.width)
+                SampledFunction(emptyList())
             } else {
                 val start = command.xMin ?: spec.xMin
                 val end = command.xMax ?: spec.xMax
@@ -493,7 +489,7 @@ private fun prepareDiagram(spec: DiagramSpec): PreparedDiagram {
                     val x = from + (to - from) * index / (samples - 1)
                     x to expression.evaluate(x)
                 }
-                SampledFunction(points, command.color, command.width)
+                SampledFunction(points)
             }
         }
     return PreparedDiagram(functions)
