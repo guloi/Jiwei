@@ -78,8 +78,8 @@ gradle assembleRelease
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-只要四个都配置了，`build.yml` 会解码出 `jiwei.jks` 并用它签名 release；
-任何一个没配，都会回退到 debug 签名，预发布包仍可直接安装。
+配置齐全且密钥能通过校验时，`build.yml` 会解码出 `jiwei.jks` 并用它签名 release；
+任何一个没配或配置与 JKS 不匹配时，都会回退到 debug 签名，并在 CI 里打 warning，预发布包仍可直接安装。
 
 ## CI
 

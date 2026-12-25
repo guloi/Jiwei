@@ -50,6 +50,23 @@ jobs:
         shell: bash
         run: echo "$KEYSTORE_BASE64" | base64 -d > jiwei.jks
 
+      - name: Validate release signing
+        id: signing
+        if: env.KEYSTORE_BASE64 != ''
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if keytool -list -keystore jiwei.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1 \
+             && keytool -certreq -keystore jiwei.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -keypass "$KEY_PASSWORD" -file /dev/null >/dev/null 2>&1; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "valid=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing credentials do not match jiwei.jks; falling back to debug signing."
+          fi
+
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '9.6.1'
@@ -57,7 +74,7 @@ jobs:
       - name: Assemble
         shell: bash
         env:
-          KEYSTORE_FILE: jiwei.jks
+          KEYSTORE_FILE: ${{ steps.signing.outputs.valid == 'true' && 'jiwei.jks' || '' }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
