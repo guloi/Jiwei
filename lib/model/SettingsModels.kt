@@ -25,10 +25,17 @@ data class TranslatorSettings(
 
 @Serializable
 data class AiSettings(
-    val baseUrl: String = "https://api.openai.com/v1",
-    val model: String = "gpt-4o-mini",
+    val baseUrl: String = "",
+    val model: String = "",
     val apiKey: String = "",
     val systemPrompt: String = DEFAULT_AI_PROMPT,
+)
+
+@Serializable
+data class SpeechSettings(
+    val apiKey: String = "",
+    val region: String = "",
+    val voice: String = "",
 )
 
 @Serializable
@@ -37,6 +44,7 @@ data class AppSettings(
     val features: Map<String, Boolean> = emptyMap(),
     val translator: TranslatorSettings = TranslatorSettings(),
     val ai: AiSettings = AiSettings(),
+    val speech: SpeechSettings = SpeechSettings(),
 ) {
     fun featureEnabled(feature: FeatureFlag): Boolean =
         features[feature.id] ?: feature.defaultEnabled

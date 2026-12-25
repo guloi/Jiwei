@@ -144,6 +144,16 @@ fun JiweiNavHost() {
                     navController.navigate(JiweiRoutes.word(type, fileName, wordIndex))
                 },
                 onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
+                onDeleted = { subjectEmpty ->
+                    if (subjectEmpty) {
+                        navController.navigate(JiweiRoutes.HOME) {
+                            popUpTo(JiweiRoutes.HOME) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    } else {
+                        navController.popBackStack()
+                    }
+                },
             )
         }
 
@@ -163,6 +173,11 @@ fun JiweiNavHost() {
                 fileName = fileName,
                 wordIndex = wordIndex,
                 onBack = { navController.popBackStack() },
+                onNavigateWord = { newIndex ->
+                    navController.navigate(JiweiRoutes.word(type, fileName, newIndex)) {
+                        popUpTo(entry.destination.id) { inclusive = true }
+                    }
+                },
                 onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
             )
         }

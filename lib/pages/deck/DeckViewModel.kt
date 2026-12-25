@@ -2,8 +2,10 @@ package com.kus.jiwei.pages.deck
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kus.jiwei.data.ProgressRepository
 import com.kus.jiwei.data.SettingsRepository
 import com.kus.jiwei.data.SubjectRepository
+import com.kus.jiwei.data.progressKey
 import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.model.Deck
 import com.kus.jiwei.ui.readableMessage
@@ -23,6 +25,7 @@ data class DeckUiState(
 class DeckViewModel(
     private val subjectRepository: SubjectRepository,
     private val settingsRepository: SettingsRepository,
+    private val progressRepository: ProgressRepository,
     private val type: String,
     private val fileName: String,
 ) : ViewModel() {
@@ -52,6 +55,21 @@ class DeckViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val resumeKey = progressKey(type, fileName)
+    val resumeIndex: StateFlow<Int?> = progressRepository.progress
+        .map { it[resumeKey] }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = progressRepository.progress.value[resumeKey],
+        )
+
+    private val _deleting = MutableStateFlow(false)
+    val deleting: StateFlow<Boolean> = _deleting.asStateFlow()
+
+    private val _deletedSubjectGone = MutableStateFlow<Boolean?>(null)
+    val deletedSubjectGone: StateFlow<Boolean?> = _deletedSubjectGone.asStateFlow()
+
     private var autoAttempted = false
 
     fun onDeckShown() {
@@ -76,6 +94,25 @@ class DeckViewModel(
                     _error.value = throwable.readableMessage()
                 }
             _translating.value = false
+        }
+    }
+
+    fun deleteDeck() {
+        if (_deleting.value) return
+        viewModelScope.launch {
+            _deleting.value = true
+            _error.value = null
+            subjectRepository.deleteDeck(type, fileName)
+                .onSuccess {
+                    progressRepository.clearDeck(type, fileName)
+                    val subjectStillExists = subjectRepository.library.value
+                        ?.any { it.type == type } == true
+                    _deletedSubjectGone.value = !subjectStillExists
+                }
+                .onFailure { throwable ->
+                    _error.value = throwable.readableMessage()
+                }
+            _deleting.value = false
         }
     }
 }

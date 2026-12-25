@@ -40,12 +40,11 @@ fun JiweiTheme(
         settings.appearance.dynamicColor &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ) {
-        val base = if (dark) {
+        if (dark) {
             dynamicDarkColorScheme(context)
         } else {
             dynamicLightColorScheme(context)
         }
-        restyle(base, style, spec, dark)
     } else {
         seededScheme(
             seed = Color(settings.appearance.accent.seed),

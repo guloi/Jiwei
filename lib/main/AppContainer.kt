@@ -1,11 +1,14 @@
 package com.kus.jiwei.main
 
 import android.content.Context
+import com.kus.jiwei.audio.SpeechPlayer
 import com.kus.jiwei.data.JsonStore
+import com.kus.jiwei.data.ProgressRepository
 import com.kus.jiwei.data.SettingsRepository
 import com.kus.jiwei.data.SubjectRepository
 import com.kus.jiwei.network.AiClient
 import com.kus.jiwei.network.MicrosoftTranslator
+import com.kus.jiwei.network.SpeechClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +22,7 @@ class AppContainer(context: Context) {
 
     val jsonStore = JsonStore(appContext)
     val settingsRepository = SettingsRepository(jsonStore, appScope)
+    val progressRepository = ProgressRepository(jsonStore, appScope)
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -28,6 +32,7 @@ class AppContainer(context: Context) {
 
     val translator = MicrosoftTranslator(httpClient)
     val aiClient = AiClient(httpClient)
+    val speechClient = SpeechClient(httpClient)
     val subjectRepository = SubjectRepository(
         store = jsonStore,
         scope = appScope,
@@ -36,4 +41,6 @@ class AppContainer(context: Context) {
     )
 
     val contentResolver = appContext.contentResolver
+
+    fun newSpeechPlayer(): SpeechPlayer = SpeechPlayer(appContext)
 }

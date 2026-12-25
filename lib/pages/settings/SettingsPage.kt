@@ -77,6 +77,7 @@ import com.kus.jiwei.model.ColorStyle
 import com.kus.jiwei.model.ThemeMode
 import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.components.SettingsCard
+import com.kus.jiwei.ui.components.MotionVisibility
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -102,6 +103,7 @@ fun SettingsPage(
 
     var showTranslatorKey by rememberSaveable { mutableStateOf(false) }
     var showAiKey by rememberSaveable { mutableStateOf(false) }
+    var showSpeechKey by rememberSaveable { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -153,7 +155,7 @@ fun SettingsPage(
         ) {
             item {
                 SettingsSection(title = "外观") {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column {
                         ThemeModeSelector(
                             current = settings.appearance.themeMode,
                             onSelect = { mode ->
@@ -162,23 +164,17 @@ fun SettingsPage(
                                 }
                             },
                         )
-                        ColorSpecSelector(
-                            current = settings.appearance.colorSpec,
-                            onSelect = { spec ->
-                                viewModel.update {
-                                    it.copy(appearance = it.appearance.copy(colorSpec = spec))
-                                }
-                            },
-                        )
+                        Spacer(Modifier.height(14.dp))
                         val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        val dynamicActive = settings.appearance.dynamicColor && dynamicSupported
                         SettingSwitchRow(
                             title = "莫奈动态取色",
                             description = if (dynamicSupported) {
-                                "使用壁纸颜色；色彩风格与标准只调整强调色"
+                                "使用壁纸颜色；颜色标准与预设会自动收起"
                             } else {
                                 "需要 Android 12 及以上"
                             },
-                            checked = settings.appearance.dynamicColor && dynamicSupported,
+                            checked = dynamicActive,
                             enabled = dynamicSupported,
                             onCheckedChange = { checked ->
                                 viewModel.update {
@@ -188,42 +184,63 @@ fun SettingsPage(
                                 }
                             },
                         )
-                        Text(
-                            text = "色彩风格",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ColorStyle.entries.forEach { style ->
-                                FilterChip(
-                                    selected = settings.appearance.colorStyle == style,
-                                    onClick = {
+                        MotionVisibility(visible = !dynamicActive) {
+                            Column(
+                                modifier = Modifier.padding(top = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                ColorSpecSelector(
+                                    current = settings.appearance.colorSpec,
+                                    onSelect = { spec ->
                                         viewModel.update {
                                             it.copy(
-                                                appearance = it.appearance.copy(colorStyle = style),
+                                                appearance = it.appearance.copy(colorSpec = spec),
                                             )
                                         }
                                     },
-                                    label = { Text(style.label) },
+                                )
+                                Text(
+                                    text = "色彩风格",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ColorStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = settings.appearance.colorStyle == style,
+                                            onClick = {
+                                                viewModel.update {
+                                                    it.copy(
+                                                        appearance = it.appearance.copy(
+                                                            colorStyle = style,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            label = { Text(style.label) },
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "强调色预设",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                AccentChips(
+                                    current = settings.appearance.accent,
+                                    onSelect = { preset ->
+                                        viewModel.update {
+                                            it.copy(
+                                                appearance = it.appearance.copy(accent = preset),
+                                            )
+                                        }
+                                    },
                                 )
                             }
                         }
-                        Text(
-                            text = "强调色预设",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        AccentChips(
-                            current = settings.appearance.accent,
-                            onSelect = { preset ->
-                                viewModel.update {
-                                    it.copy(appearance = it.appearance.copy(accent = preset))
-                                }
-                            },
-                        )
                     }
                 }
             }
@@ -310,6 +327,7 @@ fun SettingsPage(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Base URL") },
+                            supportingText = { Text("必填") },
                             singleLine = true,
                         )
                         OutlinedTextField(
@@ -319,6 +337,7 @@ fun SettingsPage(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("模型") },
+                            supportingText = { Text("必填") },
                             singleLine = true,
                         )
                         SecretField(
@@ -341,6 +360,57 @@ fun SettingsPage(
                             label = { Text("默认提示词") },
                             minLines = 4,
                             maxLines = 8,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "朗读") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "单词页的朗读按钮使用微软语音（Azure AI Speech）。" +
+                                "Key 或区域留空时会复用上面的微软翻译配置；" +
+                                "如果两块资源分开，请在这里单独填写。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SecretField(
+                            value = settings.speech.apiKey,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(speech = it.speech.copy(apiKey = value))
+                                }
+                            },
+                            label = "Speech API Key",
+                            visible = showSpeechKey,
+                            onToggleVisible = { showSpeechKey = !showSpeechKey },
+                        )
+                        OutlinedTextField(
+                            value = settings.speech.region,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(speech = it.speech.copy(region = value))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("区域") },
+                            supportingText = { Text("例如 eastasia") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = settings.speech.voice,
+                            onValueChange = { value ->
+                                viewModel.update {
+                                    it.copy(speech = it.speech.copy(voice = value))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("音色（可选）") },
+                            supportingText = {
+                                Text("留空按科目自动选择，例如 en-US-JennyNeural")
+                            },
+                            singleLine = true,
                         )
                     }
                 }

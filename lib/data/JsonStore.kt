@@ -11,12 +11,14 @@ import java.io.FileNotFoundException
  * App 内部 JSON 的落盘位置：
  *   data/settings/setting.json
  *   data/subjects/<type>/<file>.json
+ *   data/progress/progress.json
  */
 class JsonStore(context: Context) {
 
     private val dataDir = File(context.applicationContext.filesDir, "data")
     val settingsFile = File(dataDir, "settings/setting.json")
     val subjectsDir = File(dataDir, "subjects")
+    val progressFile = File(dataDir, "progress/progress.json")
 
     fun subjectDir(type: String): File = File(subjectsDir, type)
 

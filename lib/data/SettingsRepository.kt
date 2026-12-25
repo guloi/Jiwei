@@ -25,19 +25,21 @@ class SettingsRepository(
     init {
         scope.launch(Dispatchers.IO) {
             var textWasMissing = false
-            val loadedSettings = runCatching {
+            var rawSettings = AppSettings()
+            runCatching {
                 val text = store.readText(store.settingsFile)
                 if (text.isNullOrBlank()) {
                     textWasMissing = true
-                    AppSettings()
+                    rawSettings = AppSettings()
                 } else {
-                    fileJson.decodeFromString(AppSettings.serializer(), text)
+                    rawSettings = fileJson.decodeFromString(AppSettings.serializer(), text)
                 }
-            }.getOrDefault(AppSettings())
-            _settings.value = loadedSettings.withAllFeatureDefaults()
+            }.onFailure { rawSettings = AppSettings() }
+            val migratedSettings = migrateLegacyAiDefaults(rawSettings)
+            _settings.value = migratedSettings.withAllFeatureDefaults()
             _loaded.value = true
-            if (textWasMissing) {
-                // 首次启动就把默认设置落盘，保证 data/settings/setting.json 始终存在。
+            if (textWasMissing || migratedSettings != rawSettings) {
+                // 首次启动或迁移旧默认值时落盘，保证 setting.json 里不再留着旧默认地址/模型。
                 saveSignals.trySend(Unit)
             }
         }
@@ -59,8 +61,9 @@ class SettingsRepository(
     fun exportText(): String = encode(_settings.value)
 
     suspend fun importText(text: String): Result<Unit> = runCatching {
-        val parsed = fileJson.decodeFromString(AppSettings.serializer(), text)
-            .withAllFeatureDefaults()
+        val parsed = migrateLegacyAiDefaults(
+            fileJson.decodeFromString(AppSettings.serializer(), text),
+        ).withAllFeatureDefaults()
         _settings.value = parsed
         store.writeText(store.settingsFile, encode(parsed))
     }
@@ -68,3 +71,19 @@ class SettingsRepository(
     private fun encode(settings: AppSettings): String =
         fileJson.encodeToString(AppSettings.serializer(), settings)
 }
+
+/**
+ * 旧版本会默认把 OpenAI 的地址和模型写进 setting.json。
+ * 新版本不再预设，加载/导入时把仍是旧默认值的字段清空，用户填过的值保留。
+ */
+private fun migrateLegacyAiDefaults(settings: AppSettings): AppSettings {
+    val ai = settings.ai
+    val migrated = ai.copy(
+        baseUrl = if (ai.baseUrl.trim() == LEGACY_AI_BASE_URL) "" else ai.baseUrl,
+        model = if (ai.model.trim() == LEGACY_AI_MODEL) "" else ai.model,
+    )
+    return if (migrated == ai) settings else settings.copy(ai = migrated)
+}
+
+private const val LEGACY_AI_BASE_URL = "https://api.openai.com/v1"
+private const val LEGACY_AI_MODEL = "gpt-4o-mini"

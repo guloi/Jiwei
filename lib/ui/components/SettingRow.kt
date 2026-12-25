@@ -1,5 +1,8 @@
 package com.kus.jiwei.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +14,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kus.jiwei.ui.theme.JiweiMotion
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 
 @Composable
 fun SettingSwitchRow(
@@ -24,15 +30,19 @@ fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .toggleable(
                 value = checked,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
+            .bouncyPress(interactionSource)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -65,8 +75,15 @@ fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = modifier.fillMaxWidth()
+    val animatedModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     androidx.compose.material3.Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = animatedModifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

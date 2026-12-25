@@ -27,20 +27,6 @@ private fun hsl(
 private fun onColor(background: Color): Color =
     if (background.luminance() > 0.5f) Color(0xFF1B1B1F) else Color.White
 
-private fun shiftColor(
-    color: Color,
-    hueShift: Float,
-    saturationScale: Float,
-    lightnessDelta: Float,
-): Color {
-    val hslArray = FloatArray(3)
-    ColorUtils.colorToHSL(color.toArgb(), hslArray)
-    val hue = ((hslArray[0] + hueShift) % 360f + 360f) % 360f
-    val saturation = (hslArray[1] * saturationScale).coerceIn(0.02f, 1f)
-    val light = (hslArray[2] + lightnessDelta).coerceIn(0.02f, 0.98f)
-    return Color(ColorUtils.HSLToColor(floatArrayOf(hue, saturation, light)))
-}
-
 /**
  * 预设配色：种子色 → 主色/次色/三色 + 带一点色相的中性色。
  * SPEC 通过主色和容器明度档位起作用，ColorStyle 通过色相偏移和饱和度起作用。
@@ -157,114 +143,6 @@ fun seededScheme(
             surfaceContainer = hsl(seed, 0.95f, saturationScale = 0.18f),
             surfaceContainerHigh = hsl(seed, 0.93f, saturationScale = 0.22f),
             surfaceContainerHighest = hsl(seed, 0.91f, saturationScale = 0.25f),
-        )
-    }
-}
-
-/**
- * 莫奈动态取色：保留壁纸带来的中性色，只按色彩风格/标准调整强调色。
- */
-fun restyle(
-    base: ColorScheme,
-    style: ColorStyle,
-    spec: ColorSpec,
-    dark: Boolean,
-): ColorScheme {
-    val delta = spec.restyleDelta
-    val primary = shiftColor(base.primary, 0f, style.satScale, delta * 0.5f)
-    val primaryContainer = shiftColor(base.primaryContainer, 0f, style.satScale, delta)
-    val secondary = shiftColor(base.secondary, style.secondaryHue, style.satScale, 0f)
-    val secondaryContainer = shiftColor(
-        base.secondaryContainer,
-        style.secondaryHue,
-        style.satScale,
-        delta,
-    )
-    val tertiary = shiftColor(base.tertiary, style.tertiaryHue, style.satScale, 0f)
-    val tertiaryContainer = shiftColor(
-        base.tertiaryContainer,
-        style.tertiaryHue,
-        style.satScale,
-        delta,
-    )
-
-    return if (dark) {
-        darkColorScheme(
-            primary = primary,
-            onPrimary = onColor(primary),
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onColor(primaryContainer),
-            inversePrimary = base.inversePrimary,
-            secondary = secondary,
-            onSecondary = onColor(secondary),
-            secondaryContainer = secondaryContainer,
-            onSecondaryContainer = onColor(secondaryContainer),
-            tertiary = tertiary,
-            onTertiary = onColor(tertiary),
-            tertiaryContainer = tertiaryContainer,
-            onTertiaryContainer = onColor(tertiaryContainer),
-            background = base.background,
-            onBackground = base.onBackground,
-            surface = base.surface,
-            onSurface = base.onSurface,
-            surfaceVariant = base.surfaceVariant,
-            onSurfaceVariant = base.onSurfaceVariant,
-            surfaceTint = primary,
-            inverseSurface = base.inverseSurface,
-            inverseOnSurface = base.inverseOnSurface,
-            error = base.error,
-            onError = base.onError,
-            errorContainer = base.errorContainer,
-            onErrorContainer = base.onErrorContainer,
-            outline = base.outline,
-            outlineVariant = base.outlineVariant,
-            scrim = base.scrim,
-            surfaceBright = base.surfaceBright,
-            surfaceDim = base.surfaceDim,
-            surfaceContainer = base.surfaceContainer,
-            surfaceContainerHigh = base.surfaceContainerHigh,
-            surfaceContainerHighest = base.surfaceContainerHighest,
-            surfaceContainerLow = base.surfaceContainerLow,
-            surfaceContainerLowest = base.surfaceContainerLowest,
-        )
-    } else {
-        lightColorScheme(
-            primary = primary,
-            onPrimary = onColor(primary),
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onColor(primaryContainer),
-            inversePrimary = base.inversePrimary,
-            secondary = secondary,
-            onSecondary = onColor(secondary),
-            secondaryContainer = secondaryContainer,
-            onSecondaryContainer = onColor(secondaryContainer),
-            tertiary = tertiary,
-            onTertiary = onColor(tertiary),
-            tertiaryContainer = tertiaryContainer,
-            onTertiaryContainer = onColor(tertiaryContainer),
-            background = base.background,
-            onBackground = base.onBackground,
-            surface = base.surface,
-            onSurface = base.onSurface,
-            surfaceVariant = base.surfaceVariant,
-            onSurfaceVariant = base.onSurfaceVariant,
-            surfaceTint = primary,
-            inverseSurface = base.inverseSurface,
-            inverseOnSurface = base.inverseOnSurface,
-            error = base.error,
-            onError = base.onError,
-            errorContainer = base.errorContainer,
-            onErrorContainer = base.onErrorContainer,
-            outline = base.outline,
-            outlineVariant = base.outlineVariant,
-            scrim = base.scrim,
-            surfaceBright = base.surfaceBright,
-            surfaceDim = base.surfaceDim,
-            surfaceContainer = base.surfaceContainer,
-            surfaceContainerHigh = base.surfaceContainerHigh,
-            surfaceContainerHighest = base.surfaceContainerHighest,
-            surfaceContainerLow = base.surfaceContainerLow,
-            surfaceContainerLowest = base.surfaceContainerLowest,
         )
     }
 }

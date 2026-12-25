@@ -165,6 +165,40 @@ class SubjectRepository(
         true
     }
 
+    /**
+     * 删除一份已导入的词集 JSON。
+     * 科目里没有其他词集时，同时移除空的科目文件夹。
+     */
+    suspend fun deleteDeck(type: String, fileName: String): Result<Unit> = runCatching {
+        mutex.withLock {
+            val library = _library.value ?: error("科目数据尚未加载")
+            val subject = library.firstOrNull { it.type == type } ?: error("找不到科目")
+            if (subject.decks.none { it.fileName == fileName }) {
+                error("找不到这份词集")
+            }
+
+            val file = File(store.subjectDir(type), fileName)
+            if (file.exists() && !file.delete()) {
+                error("删除文件失败，可能没有存储权限")
+            }
+
+            val remaining = subject.decks.filterNot { it.fileName == fileName }
+            _library.value = buildList {
+                library.forEach { item ->
+                    when {
+                        item.type != type -> add(item)
+                        remaining.isNotEmpty() -> add(item.copy(decks = remaining))
+                    }
+                }
+            }
+
+            val dir = store.subjectDir(type)
+            if (remaining.isEmpty() && dir.exists() && dir.listFiles()?.isEmpty() == true) {
+                dir.delete()
+            }
+        }
+    }
+
     private fun findDeckLocked(type: String, fileName: String): Deck? =
         _library.value
             ?.firstOrNull { it.type == type }

@@ -1,5 +1,6 @@
 package com.kus.jiwei.pages.deck
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +42,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,7 +59,9 @@ import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.bouncyPress
 import com.kus.jiwei.ui.components.rememberHapticClick
+import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 import androidx.compose.material.icons.filled.MenuBook
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +72,7 @@ fun DeckPage(
     onBack: () -> Unit,
     onOpenWord: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    onDeleted: (subjectEmpty: Boolean) -> Unit,
 ) {
     val container = LocalAppContainer.current
     val viewModel: DeckViewModel = viewModel(
@@ -72,6 +81,7 @@ fun DeckPage(
                 DeckViewModel(
                     subjectRepository = container.subjectRepository,
                     settingsRepository = container.settingsRepository,
+                    progressRepository = container.progressRepository,
                     type = type,
                     fileName = fileName,
                 )
@@ -81,12 +91,21 @@ fun DeckPage(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val translating by viewModel.translating.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val resumeIndex by viewModel.resumeIndex.collectAsStateWithLifecycle()
+    val deleting by viewModel.deleting.collectAsStateWithLifecycle()
+    val deletedSubjectGone by viewModel.deletedSubjectGone.collectAsStateWithLifecycle()
     val settings = LocalAppSettings.current
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.loading, state.deck?.fileName) {
         if (!state.loading && state.deck != null) {
             viewModel.onDeckShown()
         }
+    }
+
+    LaunchedEffect(deletedSubjectGone) {
+        val subjectGone = deletedSubjectGone ?: return@LaunchedEffect
+        onDeleted(subjectGone)
     }
 
     Scaffold(
@@ -107,6 +126,25 @@ fun DeckPage(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回",
                         )
+                    }
+                },
+                actions = {
+                    val enabled = state.deck != null && !deleting
+                    IconButton(
+                        onClick = { showDeleteDialog = true },
+                        enabled = enabled,
+                    ) {
+                        if (deleting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = "删除词集",
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -145,6 +183,7 @@ fun DeckPage(
                 val missingCount = words.count { it.meaning.isNullOrBlank() }
                 val keyMissing = settings.translator.apiKey.isBlank()
                 val showMeaning = settings.featureEnabled(FeatureFlag.SHOW_MEANING)
+                val validResumeIndex = resumeIndex?.takeIf { it in words.indices }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -169,6 +208,8 @@ fun DeckPage(
                             error = error,
                             onTranslate = viewModel::translateMissing,
                             onOpenSettings = onOpenSettings,
+                            resumeIndex = validResumeIndex,
+                            onResume = onOpenWord,
                         )
                     }
                     itemsIndexed(
@@ -186,6 +227,37 @@ fun DeckPage(
             }
         }
     }
+
+    if (showDeleteDialog) {
+        val deckName = state.deck?.displayName ?: "这份词集"
+        AlertDialog(
+            onDismissRequest = { if (!deleting) showDeleteDialog = false },
+            title = { Text("删除词集？") },
+            text = { Text("将删除「$deckName」及其中的全部词条，无法恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteDialog = false
+                        viewModel.deleteDeck()
+                    },
+                    enabled = !deleting,
+                ) {
+                    Text(
+                        text = "删除",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteDialog = false },
+                    enabled = !deleting,
+                ) {
+                    Text("取消")
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -200,27 +272,55 @@ private fun DeckHeader(
     error: String?,
     onTranslate: () -> Unit,
     onOpenSettings: () -> Unit,
+    resumeIndex: Int?,
+    onResume: (Int) -> Unit,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val headerModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = headerModifier,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Column(modifier = Modifier.padding(22.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!description.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!description.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        )
+                    }
+                }
+                if (resumeIndex != null) {
+                    FilledTonalButton(onClick = { onResume(resumeIndex) }) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("继续")
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
             Text(

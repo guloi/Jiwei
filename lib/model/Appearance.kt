@@ -20,11 +20,10 @@ enum class ColorSpec(
     val darkPrimary: Float,
     val lightContainer: Float,
     val darkContainer: Float,
-    val restyleDelta: Float,
 ) {
-    SPEC_2021("SPEC 2021", 0.42f, 0.78f, 0.90f, 0.30f, 0.00f),
-    SPEC_2025("SPEC 2025", 0.46f, 0.80f, 0.92f, 0.34f, 0.02f),
-    SPEC_2026("SPEC 2026", 0.50f, 0.82f, 0.95f, 0.38f, 0.04f),
+    SPEC_2021("SPEC 2021", 0.42f, 0.78f, 0.90f, 0.30f),
+    SPEC_2025("SPEC 2025", 0.46f, 0.80f, 0.92f, 0.34f),
+    SPEC_2026("SPEC 2026", 0.50f, 0.82f, 0.95f, 0.38f),
     ;
 
     companion object {

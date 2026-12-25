@@ -1,5 +1,6 @@
 package com.kus.jiwei.pages.word
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,8 +19,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -45,7 +50,9 @@ import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.main.LocalAppContainer
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.MotionVisibility
+import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +61,7 @@ fun WordPage(
     fileName: String,
     wordIndex: Int,
     onBack: () -> Unit,
+    onNavigateWord: (Int) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val container = LocalAppContainer.current
@@ -63,7 +71,10 @@ fun WordPage(
                 WordViewModel(
                     subjectRepository = container.subjectRepository,
                     settingsRepository = container.settingsRepository,
+                    progressRepository = container.progressRepository,
                     aiClient = container.aiClient,
+                    speechClient = container.speechClient,
+                    speechPlayer = container.newSpeechPlayer(),
                     type = type,
                     fileName = fileName,
                     wordIndex = wordIndex,
@@ -98,6 +109,16 @@ fun WordPage(
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
                 ),
             )
+        },
+        bottomBar = {
+            if (state.word != null && state.totalWords > 0) {
+                WordNavBar(
+                    wordIndex = wordIndex,
+                    totalWords = state.totalWords,
+                    onPrevious = { onNavigateWord(wordIndex - 1) },
+                    onNext = { onNavigateWord(wordIndex + 1) },
+                )
+            }
         },
     ) { innerPadding ->
         val word = state.word
@@ -137,10 +158,15 @@ fun WordPage(
                         .fillMaxSize()
                         .padding(innerPadding)
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    WordHero(word = word.word, phonetic = word.phonetic)
+                    WordHero(
+                        word = word.word,
+                        phonetic = word.phonetic,
+                        speaking = state.speaking,
+                        onSpeak = viewModel::speak,
+                    )
 
                     MotionVisibility(visible = !state.error.isNullOrBlank()) {
                         Surface(
@@ -318,12 +344,80 @@ fun WordPage(
 }
 
 @Composable
-private fun WordHero(
-    word: String,
-    phonetic: String?,
+private fun WordNavBar(
+    wordIndex: Int,
+    totalWords: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "${wordIndex + 1} / $totalWords",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onPrevious,
+                    enabled = wordIndex > 0,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("上一个")
+                }
+                FilledTonalButton(
+                    onClick = onNext,
+                    enabled = wordIndex + 1 < totalWords,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("下一个")
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordHero(
+    word: String,
+    phonetic: String?,
+    speaking: Boolean,
+    onSpeak: () -> Unit,
+) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val heroModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
+    Surface(
+        modifier = heroModifier,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -342,6 +436,27 @@ private fun WordHero(
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
                 )
             }
+            Spacer(Modifier.height(18.dp))
+            FilledTonalButton(
+                onClick = onSpeak,
+                enabled = !speaking,
+            ) {
+                if (speaking) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.VolumeUp,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(if (speaking) "正在朗读…" else "朗读")
+            }
         }
     }
 }
@@ -352,8 +467,15 @@ private fun WordSection(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val sectionModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = sectionModifier,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

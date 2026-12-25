@@ -19,9 +19,9 @@ fun MotionVisibility(
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(JiweiMotion.FastDurationMs)) +
-                expandVertically(tween(JiweiMotion.MediumDurationMs)),
+                expandVertically(animationSpec = JiweiMotion.SizeSpring),
             exit = fadeOut(tween(JiweiMotion.FastDurationMs)) +
-                shrinkVertically(tween(JiweiMotion.MediumDurationMs)),
+                shrinkVertically(animationSpec = JiweiMotion.SizeSpring),
         ) {
             content()
         }
