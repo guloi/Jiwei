@@ -20,6 +20,7 @@
   - `data/subjects/<type>/<file>.json`
   - `data/settings/setting.json`
 - 所有 Kotlin 代码都在根目录 `lib/` 下，页面集中在 `lib/pages/`。
+- release 构建开启 R8（代码压缩/混淆 + 资源收缩），规则见 `proguard-rules.pro`。
 
 JSON 文档：[docs/json.md](docs/json.md)，文档站 [docs/](docs/)。
 
@@ -55,6 +56,7 @@ gradle assembleRelease
 
 输出在 `build/outputs/apk/release/`。仓库暂未提交 Gradle wrapper，CI 使用
 `gradle/actions/setup-gradle` 安装 Gradle 9.6.1。
+仓库对象格式是 SHA-256，CI 使用 `actions/checkout@v7`。
 
 ## 签名
 

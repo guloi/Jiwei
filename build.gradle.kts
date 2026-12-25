@@ -49,7 +49,13 @@ android {
     buildTypes {
         release {
             // 预发布阶段用 debug 签名，保证 CI 产物可直接安装。
-            isMinifyEnabled = false
+            // R8 开启代码压缩/混淆，资源也一起收缩。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             val keystorePath = System.getenv("KEYSTORE_FILE")
             signingConfig = if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
                 signingConfigs.getByName("release")
