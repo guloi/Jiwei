@@ -1,23 +1,22 @@
 package com.kus.jiwei.network
 
-import android.text.TextUtils
+import com.edgetts.EdgeTts
+import com.edgetts.EdgeTtsException
 import com.kus.jiwei.model.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
- * 微软 Azure AI Speech 的 REST TTS。
- * Key/区域使用 Azure Speech 资源的配置。
+ * 基于 Edge TTS 的语音合成客户端。
+ *
+ * 保留了原有的构造函数（接收 OkHttpClient）与 synthesize 方法签名，
+ * 调用方无需修改。内部改用 EdgeTts.synthesize() 在内存中直接合成 MP3 ByteArray，
+ * 交由 SpeechPlayer 播放。
  */
-class SpeechClient(private val client: OkHttpClient) {
+class SpeechClient @Suppress("UNUSED_PARAMETER") constructor(
+    private val client: OkHttpClient,
+) {
 
     suspend fun synthesize(
         text: String,
@@ -27,83 +26,39 @@ class SpeechClient(private val client: OkHttpClient) {
         if (content.isEmpty()) error("没有可朗读的内容")
 
         val speech = settings.speech
-        val key = speech.apiKey.trim()
-        if (key.isBlank()) {
-            error("还没有填写微软语音 Key，请到设置里填写")
-        }
-        val region = speech.region.trim()
-        if (region.isBlank()) {
-            error("还没有填写微软语音区域，请到设置里填写")
-        }
-        if (!region.matches(REGION_PATTERN)) error("微软语音区域格式不正确")
+        val voice = speech.voice.trim().ifBlank { DEFAULT_VOICE }
 
-        val voice = speech.voice.trim().ifBlank { DEFAULT_ENGLISH_VOICE }
-        if (!voice.matches(VOICE_PATTERN)) {
-            error("音色名称格式不正确，例如 en-US-JennyNeural")
-        }
+        try {
+            withContext(Dispatchers.IO) {
+                EdgeTts.synthesize(content) {
+                    this.voice = voice
+                    // 如需从 settings 中读取语速/音调/音量，可在此处继续配置：
+                    // rate = "+0%"
+                    // pitch = "+0Hz"
+                    // volume = "+0%"
+                }.audioBytes
+            }
+        } catch (e: EdgeTtsException) {
+            when (e) {
+                is EdgeTtsException.NetworkException ->
+                    error("网络连接失败，无法合成语音，请检查网络后重试")
 
-        val language = voice.split('-').let { parts ->
-            if (parts.size >= 2 && parts[0].length in 2..3 && parts[1].isNotEmpty()) {
-                "${parts[0]}-${parts[1]}"
-            } else "en-US"
-        }
+                is EdgeTtsException.AuthTokenException ->
+                    error("语音服务鉴权失败，请稍后重试")
 
-        val ssml = buildString {
-            append("<speak version=\"1.0\" ")
-            append("xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"")
-            append(language)
-            append("\"><voice name=\"")
-            append(voice)
-            append("\">")
-            append(TextUtils.htmlEncode(content))
-            append("</voice></speak>")
-        }
+                is EdgeTtsException.NoAudioReceivedException ->
+                    error("未收到有效音频，请检查朗读文本或音色名称")
 
-        val request = Request.Builder()
-            .url("https://$region.tts.speech.microsoft.com/cognitiveservices/v1")
-            .header("Ocp-Apim-Subscription-Key", key)
-            .header("X-Microsoft-OutputFormat", "audio-24khz-48kbitrate-mono-mp3")
-            .header("User-Agent", "Jiwei")
-            .post(ssml.toRequestBody(SSML_MEDIA_TYPE))
-            .build()
+                is EdgeTtsException.ProtocolException ->
+                    error("语音服务协议异常，请稍后重试")
 
-        withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    error(
-                        httpErrorMessage(
-                            response.code,
-                            response.body?.string().orEmpty(),
-                        ),
-                    )
-                }
-                val audio = response.body?.bytes() ?: ByteArray(0)
-                if (audio.isEmpty()) error("微软语音返回了空音频")
-                audio
+                else ->
+                    error("语音合成失败：${e.message ?: "未知错误"}")
             }
         }
     }
 
-    private fun httpErrorMessage(code: Int, body: String): String {
-        val message = runCatching {
-            Json.parseToJsonElement(body)
-                .jsonObject["error"]
-                ?.jsonObject
-                ?.get("message")
-                ?.jsonPrimitive
-                ?.contentOrNull
-        }.getOrNull()
-        return if (message.isNullOrBlank()) {
-            "微软语音请求失败（HTTP $code）"
-        } else {
-            "微软语音请求失败（HTTP $code）：$message"
-        }
-    }
-
     private companion object {
-        val SSML_MEDIA_TYPE = "application/ssml+xml".toMediaType()
-        val REGION_PATTERN = Regex("[A-Za-z0-9-]+")
-        val VOICE_PATTERN = Regex("[A-Za-z0-9-]+")
-        const val DEFAULT_ENGLISH_VOICE = "en-US-JennyNeural"
+        const val DEFAULT_VOICE = "zh-CN-XiaoxiaoNeural"
     }
 }

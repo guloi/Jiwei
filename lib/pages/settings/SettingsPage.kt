@@ -108,7 +108,6 @@ fun SettingsPage(
     }
 
     var showAiKey by rememberSaveable { mutableStateOf(false) }
-    var showSpeechKey by rememberSaveable { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -401,33 +400,11 @@ fun SettingsPage(
                 SettingsSection(title = "朗读") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "单词页的朗读按钮使用微软语音（Azure AI Speech）。" +
-                                "请填写 Azure Speech 资源的 Key 和区域。",
+                            text = "使用微软 Edge TTS 免费接口，无需 API Key。" +
+                                "音色名称需符合 Azure 语音命名规范，例如 " +
+                                "zh-CN-XiaoxiaoNeural、zh-CN-YunxiNeural、en-US-JennyNeural。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        SecretField(
-                            value = settings.speech.apiKey,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(speech = it.speech.copy(apiKey = value))
-                                }
-                            },
-                            label = "Speech API Key",
-                            visible = showSpeechKey,
-                            onToggleVisible = { showSpeechKey = !showSpeechKey },
-                        )
-                        OutlinedTextField(
-                            value = settings.speech.region,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(speech = it.speech.copy(region = value))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("区域") },
-                            supportingText = { Text("例如 eastasia") },
-                            singleLine = true,
                         )
                         OutlinedTextField(
                             value = settings.speech.voice,
@@ -437,12 +414,36 @@ fun SettingsPage(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("音色（可选）") },
+                            label = { Text("音色") },
                             supportingText = {
-                                Text("留空默认使用 en-US-JennyNeural")
+                                Text("留空默认使用 zh-CN-XiaoxiaoNeural")
                             },
                             singleLine = true,
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val presets = listOf(
+                                "zh-CN-XiaoxiaoNeural" to "晓晓（中文女声）",
+                                "zh-CN-YunxiNeural" to "云希（中文男声）",
+                                "zh-CN-YunjianNeural" to "云健（中文男声）",
+                                "zh-CN-XiaoyiNeural" to "晓伊（中文女声）",
+                                "en-US-JennyNeural" to "Jenny（英文女声）",
+                                "en-US-GuyNeural" to "Guy（英文男声）",
+                            )
+                            presets.forEach { (voiceId, label) ->
+                                FilterChip(
+                                    selected = settings.speech.voice == voiceId,
+                                    onClick = {
+                                        viewModel.update {
+                                            it.copy(speech = it.speech.copy(voice = voiceId))
+                                        }
+                                    },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
                     }
                 }
             }
