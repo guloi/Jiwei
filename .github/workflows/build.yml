@@ -25,7 +25,8 @@ jobs:
     env:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
     steps:
-      - uses: actions/checkout@v5
+      # Jiwei 是 SHA-256 仓库；checkout v6.1+ 才会按 SHA-256 初始化本地仓库。
+      - uses: actions/checkout@v7
 
       - name: Resolve tag
         id: tag
