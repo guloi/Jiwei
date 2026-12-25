@@ -21,8 +21,10 @@ android {
 
     sourceSets {
         // 所有 Kotlin 代码都在仓库根目录的 lib 下，按功能分目录。
+        // AGP 9 内置 Kotlin 只认 AndroidSourceSet.kotlin，不能只加到 java.srcDirs，
+        // 否则会出现 compileReleaseKotlin NO-SOURCE、APK 里没有应用代码。
         getByName("main") {
-            java.srcDirs("lib")
+            kotlin.srcDirs("lib")
         }
     }
 
