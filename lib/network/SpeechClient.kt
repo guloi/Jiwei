@@ -22,7 +22,6 @@ class SpeechClient(private val client: OkHttpClient) {
 
     suspend fun synthesize(
         text: String,
-        type: String,
         settings: AppSettings,
     ): Result<ByteArray> = runCatching {
         val content = text.trim()
@@ -39,12 +38,7 @@ class SpeechClient(private val client: OkHttpClient) {
         }
         if (!region.matches(REGION_PATTERN)) error("微软语音区域格式不正确")
 
-        val defaultVoice = if (type.equals("english", ignoreCase = true)) {
-            DEFAULT_ENGLISH_VOICE
-        } else {
-            DEFAULT_OTHER_VOICE
-        }
-        val voice = speech.voice.trim().ifBlank { defaultVoice }
+        val voice = speech.voice.trim().ifBlank { DEFAULT_ENGLISH_VOICE }
         if (!voice.matches(VOICE_PATTERN)) {
             error("音色名称格式不正确，例如 en-US-JennyNeural")
         }
@@ -52,11 +46,7 @@ class SpeechClient(private val client: OkHttpClient) {
         val language = voice.split('-').let { parts ->
             if (parts.size >= 2 && parts[0].length in 2..3 && parts[1].isNotEmpty()) {
                 "${parts[0]}-${parts[1]}"
-            } else if (type.equals("english", ignoreCase = true)) {
-                "en-US"
-            } else {
-                "zh-CN"
-            }
+            } else "en-US"
         }
 
         val ssml = buildString {
@@ -116,6 +106,5 @@ class SpeechClient(private val client: OkHttpClient) {
         val REGION_PATTERN = Regex("[A-Za-z0-9-]+")
         val VOICE_PATTERN = Regex("[A-Za-z0-9-]+")
         const val DEFAULT_ENGLISH_VOICE = "en-US-JennyNeural"
-        const val DEFAULT_OTHER_VOICE = "zh-CN-XiaoxiaoNeural"
     }
 }

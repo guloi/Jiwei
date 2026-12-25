@@ -1,7 +1,8 @@
 package com.kus.jiwei.network
 
+import com.kus.jiwei.data.fileJson
 import com.kus.jiwei.model.AiSettings
-import com.kus.jiwei.model.DEFAULT_AI_PROMPT
+import com.kus.jiwei.model.DiagramSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -17,6 +18,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+data class AiExplanationResult(
+    val text: String,
+    val diagram: DiagramSpec?,
+)
+
 /**
  * OpenAI 兼容的 chat/completions 客户端。
  * Base URL 填到 /v1 为止即可，也允许直接填到 /chat/completions。
@@ -27,7 +33,7 @@ class AiClient(private val client: OkHttpClient) {
         word: String,
         meaning: String?,
         settings: AiSettings,
-    ): Result<String> = runCatching {
+    ): Result<AiExplanationResult> = runCatching {
         val apiKey = settings.apiKey.trim()
         if (apiKey.isBlank()) {
             error("还没有填写 AI API Key，请到设置里填写")
@@ -47,15 +53,8 @@ class AiClient(private val client: OkHttpClient) {
         val model = settings.model.trim()
         if (model.isBlank()) error("AI 模型不能为空")
 
-        val prompt = settings.systemPrompt.trim().ifBlank { DEFAULT_AI_PROMPT }
-        val userContent = buildString {
-            append("请解释这个单词：")
-            append(word)
-            if (!meaning.isNullOrBlank()) {
-                append("\n已有释义：")
-                append(meaning)
-            }
-        }
+        val prompt = AiPrompts.systemPrompt(settings)
+        val userContent = AiPrompts.userPrompt(word, meaning)
 
         val payload = buildJsonObject {
             put("model", JsonPrimitive(model))
@@ -101,9 +100,21 @@ class AiClient(private val client: OkHttpClient) {
                 if (content.isNullOrBlank()) {
                     error("AI 返回了空内容，请检查模型和 Base URL")
                 }
-                content.trim()
+                parseExplanation(content)
             }
         }
+    }
+
+    private fun parseExplanation(content: String): AiExplanationResult {
+        val match = DIAGRAM_BLOCK.find(content)
+        val diagram = match?.let { result ->
+            val json = result.groupValues.getOrNull(1).orEmpty().trim()
+            runCatching {
+                fileJson.decodeFromString(DiagramSpec.serializer(), json)
+            }.getOrNull()
+        }
+        val text = content.replace(DIAGRAM_BLOCK, "").trim()
+        return AiExplanationResult(text = text, diagram = diagram)
     }
 
     private fun httpErrorMessage(code: Int, body: String): String {
@@ -124,5 +135,9 @@ class AiClient(private val client: OkHttpClient) {
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        val DIAGRAM_BLOCK = Regex(
+            """```jiwei-diagram[ \t]*\r?\n([\s\S]*?)```""",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }

@@ -25,9 +25,11 @@ object SubjectParser {
         val obj = root as? JsonObject
             ?: error("JSON 顶层必须是对象")
 
-        val rawType = obj.stringOrNull("type")
-            ?: error("缺少 type 字段")
-        val type = normalizeType(rawType)
+        // 目前只支持英语；type 可以省略，默认 english。
+        val type = normalizeType(obj.stringOrNull("type") ?: "english")
+        if (type != "english") {
+            error("目前只支持英语科目（type=english）")
+        }
         val name = obj.stringOrNull("name") ?: fallbackName
         val description = obj.stringOrNull("description")
 
@@ -91,6 +93,8 @@ object SubjectParser {
             ?: obj.stringOrNull("definition")
         val explanation = obj.stringOrNull("aiExplanation")
             ?: obj.stringOrNull("explanation")
+        val diagram = obj.stringOrJson("aiDiagram")
+            ?: obj.stringOrJson("diagram")
 
         return WordEntry(
             word = word,
@@ -99,7 +103,20 @@ object SubjectParser {
             example = obj.stringOrNull("example") ?: obj.stringOrNull("sentence"),
             note = obj.stringOrNull("note") ?: obj.stringOrNull("remark"),
             aiExplanation = explanation,
+            aiDiagram = diagram,
         )
+    }
+
+    private fun JsonObject.stringOrJson(key: String): String? {
+        val element = this[key] ?: return null
+        return when (element) {
+            is JsonPrimitive -> {
+                if (!element.isString) return null
+                element.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            }
+
+            else -> element.toString()
+        }
     }
 
     private fun JsonObject.stringOrNull(key: String): String? {

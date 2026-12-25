@@ -64,6 +64,7 @@ enum class AccentPreset(val label: String, val seed: Long) {
     AMBER("琥珀", 0xFFA66A1E),
     FOREST("苔绿", 0xFF3F6B4A),
     GRAPHITE("石墨", 0xFF6E7278),
+    CUSTOM("自定义", 0xFF5E7D17),
     ;
 
     companion object {

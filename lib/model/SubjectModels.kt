@@ -10,6 +10,7 @@ data class WordEntry(
     val example: String? = null,
     val note: String? = null,
     val aiExplanation: String? = null,
+    val aiDiagram: String? = null,
 )
 
 @Serializable
@@ -42,15 +43,5 @@ data class Subject(
         get() = subjectDisplayName(type)
 }
 
-fun subjectDisplayName(type: String): String = when (type.lowercase()) {
-    "english" -> "英语"
-    "chinese" -> "语文"
-    "math", "mathematics" -> "数学"
-    "physics" -> "物理"
-    "chemistry" -> "化学"
-    "biology" -> "生物"
-    "history" -> "历史"
-    "geography" -> "地理"
-    "politics" -> "政治"
-    else -> type.replaceFirstChar { it.uppercase() }.ifBlank { "未命名科目" }
-}
+/** 这个应用只支持英语科目。 */
+fun subjectDisplayName(type: String): String = "英语"

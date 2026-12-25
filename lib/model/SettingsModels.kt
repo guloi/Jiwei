@@ -13,6 +13,7 @@ data class AppearanceSettings(
     val colorSpec: ColorSpec = ColorSpec.SPEC_2025,
     val colorStyle: ColorStyle = ColorStyle.EXPRESSIVE,
     val accent: AccentPreset = AccentPreset.LIME,
+    val customAccent: Long = 0xFF5E7D17,
     val dynamicColor: Boolean = false,
 )
 
@@ -29,6 +30,9 @@ data class AiSettings(
     val model: String = "",
     val apiKey: String = "",
     val systemPrompt: String = DEFAULT_AI_PROMPT,
+    val explanationMode: ExplanationMode = ExplanationMode.DETAILED,
+    val customPrompt: String = "",
+    val answerMode: AiAnswerMode = AiAnswerMode.API,
 )
 
 @Serializable
@@ -58,4 +62,17 @@ data class AppSettings(
         }
         return copy(features = normalized)
     }
+}
+
+@Serializable
+enum class ExplanationMode(val label: String) {
+    BRIEF("简略"),
+    DETAILED("详细"),
+    CUSTOM("自定义"),
+}
+
+@Serializable
+enum class AiAnswerMode(val label: String) {
+    API("API 直接回答"),
+    CLIENT("DeepSeek 客户端"),
 }

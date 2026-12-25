@@ -106,8 +106,8 @@ fun SubjectPage(
             subject == null -> {
                 EmptyState(
                     icon = Icons.Filled.MenuBook,
-                    title = "这个科目不存在",
-                    description = "可能已经从存储里移除，返回首页看看其他科目。",
+                    title = "找不到英语词集",
+                    description = "可能已经从存储里移除，返回首页看看其他词集。",
                     modifier = Modifier.padding(innerPadding),
                     actionText = "返回首页",
                     onAction = onBack,

@@ -1,6 +1,12 @@
 package com.kus.jiwei.pages.word
 
-import androidx.compose.animation.animateContentSize
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,9 +35,12 @@ import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,22 +48,37 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.kus.jiwei.data.AiBalanceState
+import com.kus.jiwei.data.fileJson
 import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.main.LocalAppContainer
+import com.kus.jiwei.model.AiAnswerMode
+import com.kus.jiwei.model.DiagramSpec
+import com.kus.jiwei.model.ExplanationMode
 import com.kus.jiwei.ui.components.EmptyState
+import com.kus.jiwei.ui.components.ExplanationModeSelector
+import com.kus.jiwei.ui.components.FunctionDiagram
 import com.kus.jiwei.ui.components.MotionVisibility
-import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
-import com.kus.jiwei.ui.theme.LocalMotionEnabled
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +99,7 @@ fun WordPage(
                     settingsRepository = container.settingsRepository,
                     progressRepository = container.progressRepository,
                     aiClient = container.aiClient,
+                    aiBalanceRepository = container.aiBalanceRepository,
                     speechClient = container.speechClient,
                     speechPlayer = container.newSpeechPlayer(),
                     type = type,
@@ -83,7 +110,18 @@ fun WordPage(
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val balance by viewModel.balance.collectAsStateWithLifecycle()
     val settings = LocalAppSettings.current
+    val context = LocalContext.current
+
+    var dictationActive by rememberSaveable(type, fileName, wordIndex) { mutableStateOf(false) }
+    var dictationRevealed by rememberSaveable(type, fileName, wordIndex) { mutableStateOf(false) }
+    var dictationInput by rememberSaveable(type, fileName, wordIndex) { mutableStateOf("") }
+    var dictationResult by rememberSaveable(type, fileName, wordIndex) { mutableIntStateOf(0) }
+
+    LaunchedEffect(settings.ai.baseUrl, settings.ai.apiKey) {
+        viewModel.refreshBalance(force = false)
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -91,7 +129,11 @@ fun WordPage(
             TopAppBar(
                 title = {
                     Text(
-                        text = state.word?.word ?: "单词",
+                        text = if (dictationActive && !dictationRevealed) {
+                            "默写"
+                        } else {
+                            state.word?.word ?: "单词"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                     )
@@ -152,6 +194,32 @@ fun WordPage(
                     settings.ai.baseUrl.isNotBlank() &&
                     settings.ai.model.isNotBlank()
                 val explanation = word.aiExplanation
+                val diagram = remember(word.aiDiagram) {
+                    word.aiDiagram?.takeIf { it.isNotBlank() }?.let { raw ->
+                        runCatching {
+                            fileJson.decodeFromString(DiagramSpec.serializer(), raw)
+                        }.getOrNull()
+                    }
+                }
+                val hasAiContent = !explanation.isNullOrBlank() || diagram != null
+                val answerMode = settings.ai.answerMode
+                val customPromptReady = settings.ai.explanationMode != ExplanationMode.CUSTOM ||
+                    settings.ai.customPrompt.isNotBlank()
+                val hideDetails = dictationActive && !dictationRevealed
+
+                fun startDictation() {
+                    dictationActive = true
+                    dictationRevealed = false
+                    dictationInput = ""
+                    dictationResult = 0
+                }
+
+                fun resetDictation() {
+                    dictationActive = false
+                    dictationRevealed = false
+                    dictationInput = ""
+                    dictationResult = 0
+                }
 
                 Column(
                     modifier = Modifier
@@ -161,12 +229,50 @@ fun WordPage(
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    WordHero(
-                        word = word.word,
-                        phonetic = word.phonetic,
-                        speaking = state.speaking,
-                        onSpeak = viewModel::speak,
-                    )
+                    if (hideDetails) {
+                        DictationPromptCard(
+                            input = dictationInput,
+                            onInputChange = { dictationInput = it },
+                            onCheck = {
+                                val answer = word.word.trim()
+                                dictationResult = if (
+                                    dictationInput.trim().equals(answer, ignoreCase = true)
+                                ) {
+                                    1
+                                } else {
+                                    2
+                                }
+                                dictationRevealed = true
+                            },
+                            onReveal = {
+                                dictationRevealed = true
+                                dictationResult = 0
+                            },
+                            onExit = ::resetDictation,
+                        )
+                    } else {
+                        WordHero(
+                            word = word.word,
+                            phonetic = word.phonetic,
+                            speaking = state.speaking,
+                            onSpeak = viewModel::speak,
+                            onStartDictation = if (!dictationActive) ::startDictation else null,
+                        )
+                    }
+
+                    if (dictationActive && dictationRevealed) {
+                        DictationResultCard(
+                            result = dictationResult,
+                            answer = word.word,
+                            input = dictationInput,
+                            onRetry = {
+                                dictationRevealed = false
+                                dictationInput = ""
+                                dictationResult = 0
+                            },
+                            onExit = ::resetDictation,
+                        )
+                    }
 
                     MotionVisibility(visible = !state.error.isNullOrBlank()) {
                         Surface(
@@ -229,7 +335,7 @@ fun WordPage(
                         }
                     }
 
-                    if (!word.example.isNullOrBlank()) {
+                    if (!hideDetails && !word.example.isNullOrBlank()) {
                         WordSection(title = "例句") {
                             Text(
                                 text = word.example,
@@ -238,7 +344,7 @@ fun WordPage(
                         }
                     }
 
-                    if (!word.note.isNullOrBlank()) {
+                    if (!hideDetails && !word.note.isNullOrBlank()) {
                         WordSection(title = "笔记") {
                             Text(
                                 text = word.note,
@@ -247,91 +353,182 @@ fun WordPage(
                         }
                     }
 
-                    WordSection(
-                        title = "AI 解释",
-                        trailing = {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ) {
-                                Text(
-                                    text = "AI",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        },
-                    ) {
-                        if (!aiFeature) {
-                            Text(
-                                text = "AI 解释已在设置中关闭。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            MotionVisibility(visible = !explanation.isNullOrBlank()) {
-                                Column {
-                                    SelectionContainer {
+                    if (!hideDetails) {
+                        WordSection(
+                            title = "AI 解释",
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AiBalanceChip(
+                                        state = balance,
+                                        onRefresh = { viewModel.refreshBalance() },
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    ) {
                                         Text(
-                                            text = explanation.orEmpty(),
-                                            style = MaterialTheme.typography.bodyLarge,
+                                            text = "AI",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(
+                                                horizontal = 8.dp,
+                                                vertical = 3.dp,
+                                            ),
                                         )
                                     }
-                                    Spacer(Modifier.height(6.dp))
                                 }
-                            }
+                            },
+                        ) {
+                            if (!aiFeature) {
+                                Text(
+                                    text = "AI 解释已在设置中关闭。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Text(
+                                    text = "解释风格",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                ExplanationModeSelector(
+                                    current = settings.ai.explanationMode,
+                                    onSelect = viewModel::setExplanationMode,
+                                )
+                                if (settings.ai.explanationMode == ExplanationMode.CUSTOM) {
+                                    OutlinedTextField(
+                                        value = settings.ai.customPrompt,
+                                        onValueChange = viewModel::setCustomPrompt,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("自定义要求") },
+                                        minLines = 2,
+                                        maxLines = 5,
+                                    )
+                                }
 
-                            when {
-                                state.explaining -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                        Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = "回答方式",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = answerMode == AiAnswerMode.API,
+                                        onClick = { viewModel.setAnswerMode(AiAnswerMode.API) },
+                                        label = { Text("API 回答") },
+                                    )
+                                    FilterChip(
+                                        selected = answerMode == AiAnswerMode.CLIENT,
+                                        onClick = { viewModel.setAnswerMode(AiAnswerMode.CLIENT) },
+                                        label = { Text("DeepSeek 客户端") },
+                                    )
+                                }
+
+                                if (hasAiContent) {
+                                    if (!explanation.isNullOrBlank()) {
+                                        SelectionContainer {
+                                            Text(
+                                                text = explanation,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                            )
+                                        }
+                                    }
+                                    if (diagram != null) {
+                                        if (!explanation.isNullOrBlank()) {
+                                            Spacer(Modifier.height(16.dp))
+                                        }
+                                        FunctionDiagram(spec = diagram)
+                                    }
+                                    Spacer(Modifier.height(14.dp))
+                                }
+
+                                when {
+                                    answerMode == AiAnswerMode.CLIENT -> {
                                         Text(
-                                            text = "AI 正在思考…",
+                                            text = "将把提示词与单词发送到 DeepSeek 客户端；" +
+                                                "未安装时会打开分享面板。",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (customPromptReady) {
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    val prompt = viewModel.deepSeekPrompt()
+                                                    if (prompt != null) {
+                                                        launchDeepSeek(context, prompt)
+                                                    }
+                                                },
+                                            ) {
+                                                Text("用 DeepSeek 打开")
+                                            }
+                                        } else {
+                                            Text(
+                                                text = "自定义风格需要先填写自定义要求。",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    }
+
+                                    state.explaining -> {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = "AI 正在思考…",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+
+                                    !customPromptReady -> {
+                                        Text(
+                                            text = "自定义风格需要先填写自定义要求。",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+
+                                    !aiReady -> {
+                                        Text(
+                                            text = "在设置里填写 OpenAI 兼容接口的 Base URL、模型和 API Key 后即可使用。",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
+                                        TextButton(onClick = onOpenSettings) {
+                                            Text("去设置")
+                                        }
                                     }
-                                }
 
-                                !explanation.isNullOrBlank() -> {
-                                    FilledTonalButton(onClick = viewModel::explain) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("重新生成")
+                                    hasAiContent -> {
+                                        FilledTonalButton(onClick = viewModel::explain) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("重新生成")
+                                        }
                                     }
-                                }
 
-                                !aiReady -> {
-                                    Text(
-                                        text = "在设置里填写 OpenAI 兼容接口的 Base URL、模型和 API Key 后即可使用。",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    TextButton(onClick = onOpenSettings) {
-                                        Text("去设置")
-                                    }
-                                }
-
-                                else -> {
-                                    FilledTonalButton(onClick = viewModel::explain) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("AI 解释")
+                                    else -> {
+                                        FilledTonalButton(onClick = viewModel::explain) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("AI 解释")
+                                        }
                                     }
                                 }
                             }
@@ -339,6 +536,194 @@ fun WordPage(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DictationPromptCard(
+    input: String,
+    onInputChange: (String) -> Unit,
+    onCheck: () -> Unit,
+    onReveal: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "默写",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "看下方释义，写出对应的英语单词。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+            )
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                label = { Text("输入单词") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (input.isNotBlank()) onCheck() },
+                ),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = onCheck,
+                    enabled = input.isNotBlank(),
+                ) {
+                    Text("核对")
+                }
+                TextButton(onClick = onReveal) {
+                    Text("显示答案")
+                }
+                TextButton(onClick = onExit) {
+                    Text("退出")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DictationResultCard(
+    result: Int,
+    answer: String,
+    input: String,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val container = when (result) {
+        1 -> MaterialTheme.colorScheme.secondaryContainer
+        2 -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val content = when (result) {
+        1 -> MaterialTheme.colorScheme.onSecondaryContainer
+        2 -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val title = when (result) {
+        1 -> "答对了"
+        2 -> "拼写不对"
+        else -> "答案已显示"
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = container,
+        contentColor = content,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            when (result) {
+                2 -> {
+                    Text(
+                        text = "你的答案：$input",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        text = "正确答案：$answer",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                0 -> {
+                    Text(
+                        text = "正确答案：$answer",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                else -> {
+                    Text(
+                        text = "拼写正确。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onRetry) {
+                    Text("再默写一次")
+                }
+                TextButton(onClick = onExit) {
+                    Text("退出默写")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiBalanceChip(
+    state: AiBalanceState,
+    onRefresh: () -> Unit,
+) {
+    val (text, error, clickable) = when (state) {
+        AiBalanceState.Idle -> return
+        AiBalanceState.Loading -> Triple("余额查询中…", false, false)
+        is AiBalanceState.Available -> Triple("余额 ${state.display}", false, true)
+        AiBalanceState.Unsupported -> Triple("余额不可用", false, false)
+        is AiBalanceState.Error -> Triple("余额重试", true, true)
+    }
+    val container = if (error) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val contentColor = if (error) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    if (clickable) {
+        Surface(
+            onClick = onRefresh,
+            shape = CircleShape,
+            color = container,
+            contentColor = contentColor,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            )
+        }
+    } else {
+        Surface(
+            shape = CircleShape,
+            color = container,
+            contentColor = contentColor,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            )
         }
     }
 }
@@ -408,16 +793,10 @@ private fun WordHero(
     phonetic: String?,
     speaking: Boolean,
     onSpeak: () -> Unit,
+    onStartDictation: (() -> Unit)?,
 ) {
-    val motion = LocalMotionEnabled.current
-    val baseModifier = Modifier.fillMaxWidth()
-    val heroModifier = if (motion) {
-        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
-    } else {
-        baseModifier
-    }
     Surface(
-        modifier = heroModifier,
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -437,25 +816,32 @@ private fun WordHero(
                 )
             }
             Spacer(Modifier.height(18.dp))
-            FilledTonalButton(
-                onClick = onSpeak,
-                enabled = !speaking,
-            ) {
-                if (speaking) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.VolumeUp,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilledTonalButton(
+                    onClick = onSpeak,
+                    enabled = !speaking,
+                ) {
+                    if (speaking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (speaking) "正在朗读…" else "朗读")
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(if (speaking) "正在朗读…" else "朗读")
+                if (onStartDictation != null) {
+                    OutlinedButton(onClick = onStartDictation) {
+                        Text("默写")
+                    }
+                }
             }
         }
     }
@@ -467,15 +853,8 @@ private fun WordSection(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val motion = LocalMotionEnabled.current
-    val baseModifier = Modifier.fillMaxWidth()
-    val sectionModifier = if (motion) {
-        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
-    } else {
-        baseModifier
-    }
     Surface(
-        modifier = sectionModifier,
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -495,5 +874,59 @@ private fun WordSection(
             Spacer(Modifier.height(10.dp))
             content()
         }
+    }
+}
+
+private const val DEEPSEEK_PACKAGE = "com.deepseek.chat"
+
+private fun launchDeepSeek(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+
+    try {
+        context.startActivity(Intent(send).setPackage(DEEPSEEK_PACKAGE))
+        return
+    } catch (_: ActivityNotFoundException) {
+    } catch (_: SecurityException) {
+    }
+
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    clipboard?.setPrimaryClip(ClipData.newPlainText("DeepSeek 提示词", text))
+
+    val deepLink = Intent(Intent.ACTION_VIEW, Uri.parse("dpsk://chat/new"))
+    try {
+        context.startActivity(deepLink)
+        Toast.makeText(
+            context,
+            "提示词已复制，可在 DeepSeek 中粘贴",
+            Toast.LENGTH_LONG,
+        ).show()
+        return
+    } catch (_: ActivityNotFoundException) {
+    } catch (_: SecurityException) {
+    }
+
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(DEEPSEEK_PACKAGE)
+    if (launchIntent != null) {
+        try {
+            context.startActivity(launchIntent)
+            Toast.makeText(
+                context,
+                "提示词已复制，可在 DeepSeek 中粘贴",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+    }
+
+    try {
+        context.startActivity(Intent.createChooser(send, "选择 DeepSeek 或其他应用"))
+        Toast.makeText(context, "提示词已复制", Toast.LENGTH_SHORT).show()
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "没有找到可接收文本的应用", Toast.LENGTH_SHORT).show()
     }
 }

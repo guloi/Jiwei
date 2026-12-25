@@ -1,6 +1,5 @@
 package com.kus.jiwei.pages.deck
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,9 +58,7 @@ import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.bouncyPress
 import com.kus.jiwei.ui.components.rememberHapticClick
-import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
-import com.kus.jiwei.ui.theme.LocalMotionEnabled
 import androidx.compose.material.icons.filled.MenuBook
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -275,15 +272,8 @@ private fun DeckHeader(
     resumeIndex: Int?,
     onResume: (Int) -> Unit,
 ) {
-    val motion = LocalMotionEnabled.current
-    val baseModifier = Modifier.fillMaxWidth()
-    val headerModifier = if (motion) {
-        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
-    } else {
-        baseModifier
-    }
     Surface(
-        modifier = headerModifier,
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

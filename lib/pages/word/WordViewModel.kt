@@ -3,12 +3,19 @@ package com.kus.jiwei.pages.word
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kus.jiwei.audio.SpeechPlayer
+import com.kus.jiwei.data.AiBalanceRepository
+import com.kus.jiwei.data.AiBalanceState
 import com.kus.jiwei.data.ProgressRepository
 import com.kus.jiwei.data.SettingsRepository
 import com.kus.jiwei.data.SubjectRepository
+import com.kus.jiwei.data.fileJson
 import com.kus.jiwei.feature.FeatureFlag
+import com.kus.jiwei.model.AiAnswerMode
+import com.kus.jiwei.model.DiagramSpec
+import com.kus.jiwei.model.ExplanationMode
 import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.network.AiClient
+import com.kus.jiwei.network.AiPrompts
 import com.kus.jiwei.network.SpeechClient
 import com.kus.jiwei.ui.readableMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +50,7 @@ class WordViewModel(
     private val settingsRepository: SettingsRepository,
     private val progressRepository: ProgressRepository,
     private val aiClient: AiClient,
+    private val aiBalanceRepository: AiBalanceRepository,
     private val speechClient: SpeechClient,
     private val speechPlayer: SpeechPlayer,
     private val type: String,
@@ -101,6 +109,8 @@ class WordViewModel(
         initialValue = WordUiState(),
     )
 
+    val balance: StateFlow<AiBalanceState> = aiBalanceRepository.state
+
     init {
         viewModelScope.launch {
             val library = subjectRepository.library.filterNotNull().first()
@@ -113,6 +123,10 @@ class WordViewModel(
             if (words != null && wordIndex in words.indices) {
                 progressRepository.record(type, fileName, wordIndex)
             }
+        }
+        val initialAi = settingsRepository.settings.value.ai
+        if (initialAi.baseUrl.isNotBlank() && initialAi.apiKey.isNotBlank()) {
+            aiBalanceRepository.refresh(initialAi)
         }
     }
 
@@ -137,6 +151,10 @@ class WordViewModel(
             return
         }
         val settings = settingsRepository.settings.value
+        if (settings.ai.answerMode == AiAnswerMode.CLIENT) {
+            _error.value = "当前是 DeepSeek 客户端模式"
+            return
+        }
         if (!settings.featureEnabled(FeatureFlag.AI_EXPLAIN)) {
             _error.value = "AI 解释已在设置中关闭"
             return
@@ -146,12 +164,15 @@ class WordViewModel(
             _explaining.value = true
             _error.value = null
             aiClient.explain(word.word, word.meaning, settings.ai)
-                .onSuccess { explanation ->
+                .onSuccess { result ->
                     val saved = subjectRepository.setAiExplanation(
                         type = type,
                         fileName = fileName,
                         wordIndex = wordIndex,
-                        text = explanation,
+                        text = result.text,
+                        diagram = result.diagram?.let { diagram ->
+                            fileJson.encodeToString(DiagramSpec.serializer(), diagram)
+                        },
                     )
                     if (!saved) {
                         _error.value = "AI 解释写入失败"
@@ -175,7 +196,7 @@ class WordViewModel(
         viewModelScope.launch {
             _speaking.value = true
             _error.value = null
-            speechClient.synthesize(word.word, type, settings)
+            speechClient.synthesize(word.word, settings)
                 .onSuccess { audio ->
                     speechPlayer.play(audio).onFailure { throwable ->
                         _error.value = "朗读失败：${throwable.readableMessage()}"
@@ -191,5 +212,41 @@ class WordViewModel(
     override fun onCleared() {
         speechPlayer.stop()
         super.onCleared()
+    }
+
+    fun setExplanationMode(mode: ExplanationMode) {
+        settingsRepository.update { it.copy(ai = it.ai.copy(explanationMode = mode)) }
+    }
+
+    fun setCustomPrompt(text: String) {
+        settingsRepository.update { it.copy(ai = it.ai.copy(customPrompt = text)) }
+    }
+
+    fun setAnswerMode(mode: AiAnswerMode) {
+        settingsRepository.update { it.copy(ai = it.ai.copy(answerMode = mode)) }
+    }
+
+    fun refreshBalance(force: Boolean = true) {
+        val ai = settingsRepository.settings.value.ai
+        if (ai.baseUrl.isBlank() || ai.apiKey.isBlank()) return
+        aiBalanceRepository.refresh(ai, force)
+    }
+
+    fun deepSeekPrompt(): String? {
+        val word = uiState.value.word
+        if (word == null) {
+            _error.value = "找不到这个词条"
+            return null
+        }
+        return runCatching {
+            AiPrompts.deepSeekText(
+                settings = settingsRepository.settings.value.ai,
+                word = word.word,
+                meaning = word.meaning,
+            )
+        }.getOrElse { throwable ->
+            _error.value = throwable.readableMessage()
+            null
+        }
     }
 }

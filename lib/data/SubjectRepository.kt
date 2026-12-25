@@ -136,6 +136,7 @@ class SubjectRepository(
         fileName: String,
         wordIndex: Int,
         text: String,
+        diagram: String?,
     ): Boolean = mutex.withLock {
         val library = _library.value ?: return@withLock false
         val subject = library.firstOrNull { it.type == type } ?: return@withLock false
@@ -145,6 +146,7 @@ class SubjectRepository(
         val newWords = deck.pack.words.toMutableList()
         newWords[wordIndex] = newWords[wordIndex].copy(
             aiExplanation = text.trim().takeIf { it.isNotEmpty() },
+            aiDiagram = diagram?.trim()?.takeIf { it.isNotEmpty() },
         )
         val newDeck = deck.copy(pack = deck.pack.copy(words = newWords))
         store.writeText(
@@ -207,7 +209,7 @@ class SubjectRepository(
 
     private suspend fun reloadLocked(): List<Subject> {
         val subjects = mutableListOf<Subject>()
-        for (type in store.subjectTypes()) {
+        for (type in store.subjectTypes().filter { it == "english" }) {
             val decks = mutableListOf<Deck>()
             for (file in store.subjectFiles(type)) {
                 val text = store.readText(file) ?: continue

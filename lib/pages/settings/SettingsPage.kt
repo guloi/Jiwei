@@ -41,6 +41,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,11 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -78,6 +82,8 @@ import com.kus.jiwei.model.ThemeMode
 import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.components.SettingsCard
 import com.kus.jiwei.ui.components.MotionVisibility
+import com.kus.jiwei.ui.components.ExplanationModeSelector
+import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -231,6 +237,7 @@ fun SettingsPage(
                                 )
                                 AccentChips(
                                     current = settings.appearance.accent,
+                                    customAccent = settings.appearance.customAccent,
                                     onSelect = { preset ->
                                         viewModel.update {
                                             it.copy(
@@ -239,6 +246,21 @@ fun SettingsPage(
                                         }
                                     },
                                 )
+                                if (settings.appearance.accent == AccentPreset.CUSTOM) {
+                                    CustomAccentEditor(
+                                        colorValue = settings.appearance.customAccent,
+                                        onChange = { color ->
+                                            viewModel.update {
+                                                it.copy(
+                                                    appearance = it.appearance.copy(
+                                                        accent = AccentPreset.CUSTOM,
+                                                        customAccent = color,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -349,6 +371,37 @@ fun SettingsPage(
                             visible = showAiKey,
                             onToggleVisible = { showAiKey = !showAiKey },
                         )
+                        Text(
+                            text = "解释风格",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ExplanationModeSelector(
+                            current = settings.ai.explanationMode,
+                            onSelect = { mode ->
+                                viewModel.update {
+                                    it.copy(ai = it.ai.copy(explanationMode = mode))
+                                }
+                            },
+                        )
+                        MotionVisibility(
+                            visible = settings.ai.explanationMode ==
+                                com.kus.jiwei.model.ExplanationMode.CUSTOM,
+                        ) {
+                            OutlinedTextField(
+                                value = settings.ai.customPrompt,
+                                onValueChange = { value ->
+                                    viewModel.update {
+                                        it.copy(ai = it.ai.copy(customPrompt = value))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("自定义要求") },
+                                supportingText = { Text("选择「自定义」风格时追加到基础提示词后面") },
+                                minLines = 2,
+                                maxLines = 6,
+                            )
+                        }
                         OutlinedTextField(
                             value = settings.ai.systemPrompt,
                             onValueChange = { value ->
@@ -357,7 +410,8 @@ fun SettingsPage(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("默认提示词") },
+                            label = { Text("基础提示词") },
+                            supportingText = { Text("所有解释风格共用") },
                             minLines = 4,
                             maxLines = 8,
                         )
@@ -408,7 +462,7 @@ fun SettingsPage(
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("音色（可选）") },
                             supportingText = {
-                                Text("留空按科目自动选择，例如 en-US-JennyNeural")
+                                Text("留空默认使用 en-US-JennyNeural")
                             },
                             singleLine = true,
                         )
@@ -476,10 +530,19 @@ fun SettingsPage(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton(
-                            onClick = { uriHandler.openUri("https://github.com/guloi/Jiwei") },
-                        ) {
-                            Text("GitHub 仓库")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    uriHandler.openUri("https://docs-jiwei.kusilk.de5.net/")
+                                },
+                            ) {
+                                Text("在线文档")
+                            }
+                            TextButton(
+                                onClick = { uriHandler.openUri("https://github.com/guloi/Jiwei") },
+                            ) {
+                                Text("GitHub 仓库")
+                            }
                         }
                     }
                 }
@@ -557,6 +620,7 @@ private fun ColorSpecSelector(
 @Composable
 private fun AccentChips(
     current: AccentPreset,
+    customAccent: Long,
     onSelect: (AccentPreset) -> Unit,
 ) {
     FlowRow(
@@ -564,6 +628,11 @@ private fun AccentChips(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         AccentPreset.entries.forEach { preset ->
+            val swatchColor = if (preset == AccentPreset.CUSTOM) {
+                Color(customAccent)
+            } else {
+                Color(preset.seed)
+            }
             FilterChip(
                 selected = current == preset,
                 onClick = { onSelect(preset) },
@@ -573,11 +642,85 @@ private fun AccentChips(
                         modifier = Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(Color(preset.seed)),
+                            .background(swatchColor),
                     )
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun CustomAccentEditor(
+    colorValue: Long,
+    onChange: (Long) -> Unit,
+) {
+    val initial = remember(colorValue) {
+        FloatArray(3).also { hsl ->
+            ColorUtils.colorToHSL(Color(colorValue).toArgb(), hsl)
+        }
+    }
+    var hue by remember(colorValue) { mutableFloatStateOf(initial[0]) }
+    var saturation by remember(colorValue) { mutableFloatStateOf(initial[1]) }
+    var lightness by remember(colorValue) { mutableFloatStateOf(initial[2]) }
+    val preview = Color(
+        ColorUtils.HSLToColor(floatArrayOf(hue, saturation, lightness)).toLong() and 0xFFFFFFFFL,
+    )
+
+    fun commit() {
+        onChange(preview.toArgb().toLong() and 0xFFFFFFFFL)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(preview),
+            )
+            Text(
+                text = String.format(Locale.US, "#%06X", preview.toArgb() and 0xFFFFFF),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = "色相",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = hue,
+            onValueChange = { hue = it },
+            onValueChangeFinished = { commit() },
+            valueRange = 0f..360f,
+        )
+        Text(
+            text = "饱和度",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = saturation,
+            onValueChange = { saturation = it },
+            onValueChangeFinished = { commit() },
+            valueRange = 0f..1f,
+        )
+        Text(
+            text = "明度",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = lightness,
+            onValueChange = { lightness = it },
+            onValueChangeFinished = { commit() },
+            valueRange = 0f..1f,
+        )
     }
 }
 

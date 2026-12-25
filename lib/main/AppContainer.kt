@@ -2,11 +2,13 @@ package com.kus.jiwei.main
 
 import android.content.Context
 import com.kus.jiwei.audio.SpeechPlayer
+import com.kus.jiwei.data.AiBalanceRepository
 import com.kus.jiwei.data.JsonStore
 import com.kus.jiwei.data.ProgressRepository
 import com.kus.jiwei.data.SettingsRepository
 import com.kus.jiwei.data.SubjectRepository
 import com.kus.jiwei.network.AiClient
+import com.kus.jiwei.network.AiBalanceClient
 import com.kus.jiwei.network.MicrosoftTranslator
 import com.kus.jiwei.network.SpeechClient
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +34,7 @@ class AppContainer(context: Context) {
 
     val translator = MicrosoftTranslator(httpClient)
     val aiClient = AiClient(httpClient)
+    val aiBalanceRepository = AiBalanceRepository(AiBalanceClient(httpClient), appScope)
     val speechClient = SpeechClient(httpClient)
     val subjectRepository = SubjectRepository(
         store = jsonStore,

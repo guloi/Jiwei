@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.kus.jiwei.feature.FeatureFlag
+import com.kus.jiwei.model.AccentPreset
 import com.kus.jiwei.model.AppSettings
 import com.kus.jiwei.model.ThemeMode
 
@@ -46,8 +47,14 @@ fun JiweiTheme(
             dynamicLightColorScheme(context)
         }
     } else {
+        val accent = settings.appearance.accent
+        val seed = if (accent == AccentPreset.CUSTOM) {
+            Color(settings.appearance.customAccent)
+        } else {
+            Color(accent.seed)
+        }
         seededScheme(
-            seed = Color(settings.appearance.accent.seed),
+            seed = seed,
             style = style,
             spec = spec,
             dark = dark,

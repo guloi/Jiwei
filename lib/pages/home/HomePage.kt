@@ -161,7 +161,7 @@ private fun HomeLoading(modifier: Modifier = Modifier) {
             CircularProgressIndicator()
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "正在读取科目…",
+                text = "正在读取英语词集…",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -177,6 +177,7 @@ private fun HomeContent(
     onImport: () -> Unit,
 ) {
     val totalWords = subjects.sumOf { it.wordCount }
+    val totalDecks = subjects.sumOf { it.decks.size }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
@@ -184,7 +185,7 @@ private fun HomeContent(
     ) {
         item {
             HeroCard(
-                subjectCount = subjects.size,
+                deckCount = totalDecks,
                 wordCount = totalWords,
             )
         }
@@ -193,8 +194,8 @@ private fun HomeContent(
             item {
                 EmptyState(
                     icon = Icons.Filled.MenuBook,
-                    title = "还没有科目",
-                    description = "从外部导入一份科目 JSON，开始今天的积累。",
+                    title = "还没有英语词集",
+                    description = "从外部导入一份英语 JSON，开始今天的积累。",
                     actionText = "导入 JSON",
                     onAction = onImport,
                 )
@@ -202,7 +203,7 @@ private fun HomeContent(
         } else {
             item {
                 Text(
-                    text = "我的科目",
+                    text = "我的英语",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
@@ -223,7 +224,7 @@ private fun HomeContent(
 
 @Composable
 private fun HeroCard(
-    subjectCount: Int,
+    deckCount: Int,
     wordCount: Int,
 ) {
     val shape = MaterialTheme.shapes.extraLarge
@@ -249,13 +250,13 @@ private fun HeroCard(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "每一门科目，都积成自己的底气。",
+                text = "每一个单词，都积成自己的底气。",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MetricChip(label = "科目", value = subjectCount.toString())
+                MetricChip(label = "词集", value = deckCount.toString())
                 MetricChip(label = "词条", value = wordCount.toString())
             }
         }
