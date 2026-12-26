@@ -29,8 +29,6 @@ data class TranslatorSettings(
 
 const val DEFAULT_TRANSLATOR_MODEL = "Index-Translate-35B-A3B"
 
-const val DEFAULT_TRANSLATOR_MODEL = "Index-Translate-35B-A3B"
-
 @Serializable
 data class AiSettings(
     val baseUrl: String = "",
