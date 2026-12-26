@@ -93,8 +93,10 @@ import com.kus.jiwei.network.BilibiliTranslator
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.ExplanationModeSelector
 import com.kus.jiwei.ui.components.FunctionDiagram
+import com.kus.jiwei.ui.components.MarkdownText
 import com.kus.jiwei.ui.components.MotionVisibility
 import com.kus.jiwei.ui.components.SettingSwitchRow
+import com.kus.jiwei.ui.components.markdownToPlainPreview
 import com.kus.jiwei.ui.theme.LocalAppSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -314,8 +316,6 @@ fun WordPage(
                     settings.translator.meaningPrompt.isNotBlank()
                 val notePromptActive = settings.translator.useNotePrompt &&
                     settings.translator.notePrompt.isNotBlank()
-                val grammarPromptActive = settings.translator.useGrammarPrompt &&
-                    settings.translator.grammarPrompt.isNotBlank()
 
                 val meaningDisplay = state.meaningStreaming
                     ?.takeIf { it.isNotEmpty() }
@@ -639,18 +639,23 @@ fun WordPage(
                                 }
                             },
                         ) {
-                            Text(
-                                text = word.grammarNote
-                                    ?.takeIf { it.isNotBlank() }
-                                    ?.let { if (it.length > 120) it.take(120) + "…" else it }
-                                    ?: "还没有语法笔记，进入语法笔记页可以用 AI 生成。",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (word.grammarNote.isNullOrBlank()) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            )
+                            val grammarPreview = remember(word.grammarNote) {
+                                word.grammarNote?.takeIf { it.isNotBlank() }?.let {
+                                    markdownToPlainPreview(it, 120)
+                                }
+                            }
+                            if (grammarPreview.isNullOrBlank()) {
+                                Text(
+                                    text = "还没有语法笔记，进入语法笔记页可以用 AI 生成。",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Text(
+                                    text = grammarPreview,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
                         }
                     }
 
@@ -791,8 +796,8 @@ fun WordPage(
                                     Column {
                                         if (!explanationDisplay.isNullOrBlank()) {
                                             SelectionContainer {
-                                                Text(
-                                                    text = explanationDisplay,
+                                                MarkdownText(
+                                                    markdown = explanationDisplay,
                                                     style = MaterialTheme.typography.bodyLarge,
                                                 )
                                             }
@@ -1021,7 +1026,15 @@ private fun GrammarNotePage(
                         onClick = onGenerate,
                         enabled = !generating,
                     ) {
-                        Text(if (generating) "生成中…" else if (displayText.isNullOrBlank()) "生成" else "重新生成")
+                        Text(
+                            if (generating) {
+                                "生成中…"
+                            } else if (displayText.isNullOrBlank()) {
+                                "生成"
+                            } else {
+                                "重新生成"
+                            },
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -1111,8 +1124,8 @@ private fun GrammarNotePage(
                     when {
                         !displayText.isNullOrBlank() -> {
                             SelectionContainer {
-                                Text(
-                                    text = displayText,
+                                MarkdownText(
+                                    markdown = displayText,
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                             }

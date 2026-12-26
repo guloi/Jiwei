@@ -5,7 +5,7 @@ import com.kus.jiwei.feature.FeatureRegistry
 import kotlinx.serialization.Serializable
 
 const val DEFAULT_AI_PROMPT =
-    "你是一位耐心的英语老师。请用简体中文解释用户给出的英语单词：给出词性、核心含义、常见搭配、易混点和一句例句；控制在 200 字以内，使用纯文本，不要使用 Markdown。"
+    "你是一位耐心的英语老师。请用简体中文解释用户给出的英语单词：给出词性、核心含义、常见搭配、易混点和一句例句；控制在 200 字以内，可以使用简洁的 Markdown（小标题、列表、加粗等）提升可读性。"
 
 @Serializable
 data class AppearanceSettings(

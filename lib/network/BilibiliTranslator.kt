@@ -261,9 +261,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         ).getOrThrow().trim()
     }
 
-    /**
-     * 生成语法笔记 grammarNote。使用 translator.grammarPrompt / useGrammarPrompt。
-     */
     suspend fun generateGrammarNote(
         word: String,
         meaning: String?,
@@ -297,8 +294,8 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                 append("\n【用户自定义要求（最高优先级，必须严格遵守）】\n")
                 append(custom)
                 append("\n\n【补充说明】\n")
-                append("- 只输出语法笔记文本，不要解释你如何理解要求\n")
-                append("- 不要输出 Markdown 代码块或额外说明\n")
+                append("- 可以使用简洁的 Markdown（标题、列表、加粗、表格、代码块等）提升可读性\n")
+                append("- 只输出语法笔记正文，不要解释你如何理解要求\n")
                 append("- 如果与默认格式冲突，以用户要求为准\n")
             }
         } else {
@@ -322,8 +319,8 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                 append("- 说明词性、常见句法功能（如作主语/宾语/定语等）\n")
                 append("- 列出常见固定搭配、句型、时态或语态用法\n")
                 append("- 指出常见易错点或与近义词的用法区别\n")
-                append("- 简洁实用，分条或分段说明，控制在 150 字以内\n")
-                append("- 只输出语法笔记正文，不要 Markdown 标题符号、不要代码块、不要额外说明\n")
+                append("- 简洁实用，控制在 200 字以内；使用清晰的 Markdown 排版（小标题、列表、加粗、行内代码等）\n")
+                append("- 只输出语法笔记正文，不要输出 JSON 或 HTML，不要额外说明\n")
             }
         }
 
@@ -369,8 +366,8 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             append("- 解释核心含义、常见用法和记忆技巧\n")
             append("- 可以提到词根词缀、近义词辨析、常见搭配\n")
             append("- 篇幅适中，重点突出，适合学习记忆\n")
-            append("- 直接输出正文，不要 Markdown 标题层级或代码块\n")
-            append("- 使用纯文本，不要输出 JSON、HTML 或特殊标记\n")
+            append("- 使用清晰的 Markdown 排版（标题、列表、加粗、行内代码等），直接输出正文\n")
+            append("- 不要输出 JSON 或 HTML\n")
             if (useCustom) {
                 append("\n【用户自定义要求（最高优先级，必须严格遵守）】\n")
                 append(custom)
@@ -644,11 +641,11 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         private const val MEANING_WORD_MAX_TOKENS = 96
         private const val MEANING_GEN_MAX_TOKENS = 256
         private const val NOTE_GEN_MAX_TOKENS = 384
-        private const val GRAMMAR_GEN_MAX_TOKENS = 512
+        private const val GRAMMAR_GEN_MAX_TOKENS = 768
         private const val CUSTOM_GEN_MAX_TOKENS = 512
-        private const val CUSTOM_GRAMMAR_MAX_TOKENS = 1024
+        private const val CUSTOM_GRAMMAR_MAX_TOKENS = 1536
         private const val SINGLE_MAX_TOKENS = 512
-        private const val EXPLAIN_MAX_TOKENS = 1024
+        private const val EXPLAIN_MAX_TOKENS = 1280
         private const val BATCH_MAX_TOKENS = 1024
         private const val MEANING_STREAM_MAX_CHARS = 56
 
