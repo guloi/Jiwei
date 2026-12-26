@@ -145,19 +145,17 @@ class WordViewModel(
                 settings = settingsRepository.settings.value.translator,
                 onDelta = { delta ->
                     builder.append(delta)
-                    val cleaned = BilibiliTranslator.sanitizeMeaningWordDisplay(
-                        builder.toString(),
-                    )
+                    val snapshot = builder.toString()
                     _uiState.update { state ->
                         if (state.word?.word == word.word) {
-                            state.copy(meaningWordStreaming = cleaned)
+                            state.copy(meaningWordStreaming = snapshot)
                         } else {
                             state
                         }
                     }
                 },
             ).onSuccess { raw ->
-                val translated = BilibiliTranslator.sanitizeMeaningWord(raw)
+                val translated = raw.trim()
                 if (translated.isNotEmpty()) {
                     subjectRepository.enqueueMeaningWord(
                         type = type,
@@ -420,6 +418,8 @@ class WordViewModel(
         }
     }
 
+    // ---- B 站翻译设置 ----
+
     fun setTranslatorModel(model: String) {
         settingsRepository.update {
             it.copy(translator = it.translator.copy(model = model))
@@ -435,6 +435,18 @@ class WordViewModel(
     fun setTranslatorPromptEnabled(enabled: Boolean) {
         settingsRepository.update {
             it.copy(translator = it.translator.copy(useCustomPrompt = enabled))
+        }
+    }
+
+    fun setTranslatorExplainPrompt(text: String) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(explainPrompt = text))
+        }
+    }
+
+    fun setTranslatorExplainPromptEnabled(enabled: Boolean) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(useExplainPrompt = enabled))
         }
     }
 }

@@ -256,6 +256,9 @@ fun WordPage(
                 val meaningWordLoadingDisplay = state.meaningWordLoading &&
                     meaningWordDisplay.isNullOrBlank()
 
+                val translatorPromptActive = settings.translator.useCustomPrompt &&
+                    settings.translator.customPrompt.isNotBlank()
+
                 fun startDictation() {
                     dictationActive = true
                     dictationRevealed = false
@@ -349,7 +352,9 @@ fun WordPage(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 TextButton(onClick = { showTranslatorPromptEditor = true }) {
-                                    Text("提示词")
+                                    Text(
+                                        if (translatorPromptActive) "提示词·已启用" else "提示词",
+                                    )
                                 }
                                 if (!word.meaning.isNullOrBlank()) {
                                     TextButton(
@@ -727,22 +732,33 @@ private fun TranslatorPromptDialog(
                 }
                 SettingSwitchRow(
                     title = "使用自定义提示词",
-                    description = "开启后，下方内容会作为 system 消息发送给翻译模型；" +
+                    description = "开启后，下方内容会以最高优先级发送给翻译模型；" +
                         "同时影响短释义和 AI 解释",
                     checked = useCustomPrompt,
                     onCheckedChange = onUseCustomPromptChange,
                 )
-                if (useCustomPrompt) {
-                    OutlinedTextField(
-                        value = customPrompt,
-                        onValueChange = onCustomPromptChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("自定义提示词") },
-                        supportingText = { Text("例如：术语对照、风格要求、免译词锁定") },
-                        minLines = 2,
-                        maxLines = 6,
-                    )
-                }
+                OutlinedTextField(
+                    value = customPrompt,
+                    onValueChange = { value ->
+                        onCustomPromptChange(value)
+                        if (value.isNotBlank() && !useCustomPrompt) {
+                            onUseCustomPromptChange(true)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("自定义提示词") },
+                    supportingText = {
+                        Text(
+                            if (useCustomPrompt) {
+                                "已启用：会覆盖默认的短释义格式约束"
+                            } else {
+                                "输入内容后会自动启用；也可以手动打开上方开关"
+                            },
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 6,
+                )
             }
         },
         confirmButton = {
@@ -1059,7 +1075,7 @@ private fun WordHero(
                                 text = meaningText,
                                 style = meaningStyle,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 3,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )

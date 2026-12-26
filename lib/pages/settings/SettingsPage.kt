@@ -328,9 +328,11 @@ fun SettingsPage(
                     )
                 }
             }
+
+            // 短释义提示词
             SettingSwitchRow(
-                title = "使用自定义提示词",
-                description = "开启后，下方内容会作为 system 消息发送给翻译模型，仅用于单词释义",
+                title = "短释义使用自定义提示词",
+                description = "影响单词旁的中文短释义（meaning-word）",
                 checked = settings.translator.useCustomPrompt,
                 onCheckedChange = { checked ->
                     viewModel.update {
@@ -338,21 +340,62 @@ fun SettingsPage(
                     }
                 },
             )
-            MotionVisibility(visible = settings.translator.useCustomPrompt) {
-                OutlinedTextField(
-                    value = settings.translator.customPrompt,
-                    onValueChange = { value ->
-                        viewModel.update {
-                            it.copy(translator = it.translator.copy(customPrompt = value))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("自定义提示词") },
-                    supportingText = { Text("例如：术语对照、风格要求、免译词锁定") },
-                    minLines = 3,
-                    maxLines = 8,
-                )
-            }
+            OutlinedTextField(
+                value = settings.translator.customPrompt,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            translator = it.translator.copy(
+                                customPrompt = value,
+                                useCustomPrompt = if (value.isNotBlank()) {
+                                    true
+                                } else {
+                                    it.translator.useCustomPrompt
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("短释义提示词") },
+                supportingText = { Text("输入内容后会自动启用；会覆盖默认的短释义格式约束") },
+                minLines = 2,
+                maxLines = 5,
+            )
+
+            // AI 解释提示词
+            SettingSwitchRow(
+                title = "B 站 AI 解释使用自定义提示词",
+                description = "仅在 AI 解释来源为「B 站翻译」时生效",
+                checked = settings.translator.useExplainPrompt,
+                onCheckedChange = { checked ->
+                    viewModel.update {
+                        it.copy(translator = it.translator.copy(useExplainPrompt = checked))
+                    }
+                },
+            )
+            OutlinedTextField(
+                value = settings.translator.explainPrompt,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            translator = it.translator.copy(
+                                explainPrompt = value,
+                                useExplainPrompt = if (value.isNotBlank()) {
+                                    true
+                                } else {
+                                    it.translator.useExplainPrompt
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("AI 解释提示词") },
+                supportingText = { Text("例如：详细解释词源和例句；补充考研高频搭配") },
+                minLines = 2,
+                maxLines = 5,
+            )
         }
     }
 }

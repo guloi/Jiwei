@@ -21,11 +21,11 @@ import java.util.Locale
 /**
  * B 站 Index-Translate 免费公共翻译 API（OpenAI Chat Completions 兼容）。
  *
- * 防循环策略：
- * - 不用 temperature=0.0，释义给 0.25，解释给 0.35；
- * - 加 frequency_penalty / presence_penalty，抑制“（价格）…”这种模板复读；
- * - 短释义带 stop=["\n"]，并限制 max_tokens=96；
- * - 客户端再做一次循环检测、分段截断和字数上限。
+ * 提示词注入策略：
+ * - 自定义提示词直接注入 user prompt 顶部并标明最高优先级，不用 system role；
+ * - 短释义使用 translator.customPrompt / useCustomPrompt；
+ * - B 站 AI 解释使用 translator.explainPrompt / useExplainPrompt；
+ * - 自定义模式下不套用默认格式约束，最终结果只 trim，不截断。
  */
 class BilibiliTranslator(private val client: OkHttpClient) {
 
@@ -81,7 +81,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         output
     }
 
-    /** 翻译一段普通文本（例如单词页的英文释义），不写入词集。 */
     suspend fun translateText(
         text: String,
         settings: TranslatorSettings,
@@ -100,7 +99,7 @@ class BilibiliTranslator(private val client: OkHttpClient) {
     }
 
     /**
-     * 生成单词旁边的短释义。走流式，带 stop 和客户端循环截断。
+     * 生成单词短释义。使用 translator.customPrompt / useCustomPrompt。
      */
     suspend fun translateWordMeaning(
         word: String,
@@ -111,33 +110,49 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         if (content.isEmpty()) error("没有可翻译的单词")
         val target = targetLanguageName(settings.targetLanguage)
         val safeWord = content.replace("\\", "\\\\").replace("\"", "\\\"")
-        val prompt = """
+        val custom = settings.customPrompt.trim()
+        val useCustom = settings.useCustomPrompt && custom.isNotEmpty()
+
+        val prompt = if (useCustom) {
+            """
+            请处理英语单词 "$safeWord"（目标语言：$target）。
+
+            【用户自定义要求（最高优先级，必须严格遵守）】
+            $custom
+
+            【补充说明】
+            - 如果用户要求与“词典式短释义”冲突，以用户要求为准
+            - 只输出结果本身，不要解释你如何理解要求
+            - 不要输出 Markdown 代码块或额外说明
+            """.trimIndent()
+        } else {
+            """
             请为英语单词 "$safeWord" 生成极简词典释义（$target）。
             要求：
             1. 只输出一行，格式如：v. 跑；运行；管理 或 n. 跑步；奔跑
             2. 只保留最常用的 1~2 个词性，每个词性最多 2 个义项，整条不超过 25 个汉字
             3. 不要输出生僻义项，不要枚举“（价格）…”这类特定语境用法
             4. 不要解释、不要例句、不要 Markdown、不要结尾标点
-        """.trimIndent()
-        val systemPrompt = settings.customPrompt
-            .trim()
-            .takeIf { settings.useCustomPrompt && it.isNotEmpty() }
+            """.trimIndent()
+        }
+
         completeStream(
             prompt = prompt,
-            maxTokens = MEANING_MAX_TOKENS,
+            maxTokens = if (useCustom) CUSTOM_MEANING_MAX_TOKENS else MEANING_MAX_TOKENS,
             model = settings.model,
             temperature = 0.25,
             frequencyPenalty = 0.45,
             presencePenalty = 0.3,
-            systemPrompt = systemPrompt,
-            stop = listOf("\n"),
-            maxChars = MEANING_STREAM_MAX_CHARS,
+            stop = if (useCustom) null else listOf("\n"),
+            maxChars = if (useCustom) null else MEANING_STREAM_MAX_CHARS,
             onDelta = onDelta,
-        ).getOrThrow().let(::sanitizeMeaningWord)
+        ).getOrThrow().let { raw ->
+            if (useCustom) raw.trim() else sanitizeMeaningWord(raw)
+        }
     }
 
     /**
-     * 用 B 站免费模型生成纯文本 AI 解释。走流式。
+     * 用 B 站免费模型生成纯文本 AI 解释。使用 translator.explainPrompt / useExplainPrompt。
      */
     suspend fun explainWord(
         word: String,
@@ -148,8 +163,30 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         val safeWord = word.trim()
         if (safeWord.isEmpty()) error("找不到单词")
         val target = targetLanguageName(settings.targetLanguage)
-        val systemPrompt = buildExplainSystemPrompt(target, settings)
-        val userPrompt = buildExplainUserPrompt(safeWord, meaning, target)
+        val custom = settings.explainPrompt.trim()
+        val useCustom = settings.useExplainPrompt && custom.isNotEmpty()
+        val userPrompt = buildString {
+            append("请解释英语单词 \"")
+            append(safeWord)
+            append("\"。")
+            if (!meaning.isNullOrBlank()) {
+                append("\n英文释义：")
+                append(meaning)
+            }
+            append("\n\n请用")
+            append(target)
+            append("给出解释。")
+            append("\n要求：\n")
+            append("- 解释核心含义、常见用法和记忆技巧\n")
+            append("- 可以提到词根词缀、近义词辨析、常见搭配\n")
+            append("- 篇幅适中，重点突出，适合学习记忆\n")
+            append("- 直接输出正文，不要 Markdown 标题层级或代码块\n")
+            append("- 使用纯文本，不要输出 JSON、HTML 或特殊标记\n")
+            if (useCustom) {
+                append("\n【用户自定义要求（最高优先级，必须严格遵守）】\n")
+                append(custom)
+            }
+        }
         completeStream(
             prompt = userPrompt,
             maxTokens = EXPLAIN_MAX_TOKENS,
@@ -157,46 +194,8 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             temperature = 0.35,
             frequencyPenalty = 0.3,
             presencePenalty = 0.2,
-            systemPrompt = systemPrompt,
             onDelta = onDelta,
         ).getOrThrow().trim()
-    }
-
-    private fun buildExplainSystemPrompt(
-        target: String,
-        settings: TranslatorSettings,
-    ): String = buildString {
-        append("你是一个英语学习助手，用")
-        append(target)
-        append("解释英语单词。\n")
-        append("要求：\n")
-        append("- 解释核心含义、常见用法和记忆技巧\n")
-        append("- 可以提到词根词缀、近义词辨析、常见搭配\n")
-        append("- 篇幅适中，重点突出，适合学习记忆\n")
-        append("- 直接输出正文，不要 Markdown 标题层级或代码块\n")
-        append("- 使用纯文本，不要输出 JSON、HTML 或特殊标记\n")
-        val custom = settings.customPrompt.trim()
-        if (settings.useCustomPrompt && custom.isNotEmpty()) {
-            append("\n用户额外要求：\n")
-            append(custom)
-        }
-    }
-
-    private fun buildExplainUserPrompt(
-        word: String,
-        meaning: String?,
-        target: String,
-    ): String = buildString {
-        append("请解释英语单词 \"")
-        append(word)
-        append("\"。")
-        if (!meaning.isNullOrBlank()) {
-            append("\n英文释义：")
-            append(meaning)
-        }
-        append("\n\n请用")
-        append(target)
-        append("给出解释。")
     }
 
     private suspend fun complete(
@@ -206,7 +205,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         temperature: Double = 0.1,
         frequencyPenalty: Double = 0.2,
         presencePenalty: Double = 0.1,
-        systemPrompt: String? = null,
     ): Result<String> = runCatching {
         val payload = buildPayload(
             prompt = prompt,
@@ -215,7 +213,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             temperature = temperature,
             frequencyPenalty = frequencyPenalty,
             presencePenalty = presencePenalty,
-            systemPrompt = systemPrompt,
             stream = false,
             stop = null,
         )
@@ -253,7 +250,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         temperature: Double = 0.3,
         frequencyPenalty: Double = 0.3,
         presencePenalty: Double = 0.2,
-        systemPrompt: String? = null,
         stop: List<String>? = null,
         maxChars: Int? = null,
         onDelta: (String) -> Unit = {},
@@ -265,7 +261,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             temperature = temperature,
             frequencyPenalty = frequencyPenalty,
             presencePenalty = presencePenalty,
-            systemPrompt = systemPrompt,
             stream = true,
             stop = stop,
         )
@@ -290,17 +285,14 @@ class BilibiliTranslator(private val client: OkHttpClient) {
 
                     result.append(delta)
 
-                    // 客户端循环/超长保护：达到阈值就取消请求，避免继续烧 token
                     if (maxChars != null) {
                         val current = result.toString()
                         if (current.length >= maxChars || hasObviousLoop(current)) {
                             call.cancel()
                             break
                         }
-                        onDelta(delta)
-                    } else {
-                        onDelta(delta)
                     }
+                    onDelta(delta)
                 }
                 if (result.isEmpty()) error("B 站翻译返回了空内容")
                 result.toString().trim()
@@ -328,17 +320,10 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         temperature: Double,
         frequencyPenalty: Double,
         presencePenalty: Double,
-        systemPrompt: String?,
         stream: Boolean,
         stop: List<String>?,
     ): String {
         val messages = buildJsonArray {
-            if (!systemPrompt.isNullOrBlank()) {
-                add(buildJsonObject {
-                    put("role", JsonPrimitive("system"))
-                    put("content", JsonPrimitive(systemPrompt))
-                })
-            }
             add(buildJsonObject {
                 put("role", JsonPrimitive("user"))
                 put("content", JsonPrimitive(prompt))
@@ -468,6 +453,7 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         private const val CHUNK_SIZE = 10
 
         private const val MEANING_MAX_TOKENS = 96
+        private const val CUSTOM_MEANING_MAX_TOKENS = 384
         private const val SINGLE_MAX_TOKENS = 512
         private const val EXPLAIN_MAX_TOKENS = 1024
         private const val BATCH_MAX_TOKENS = 1024
@@ -476,38 +462,28 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
 
-        /** 流式时给 UI 用的即时清洗：单行、去循环、限长。 */
-        fun sanitizeMeaningWordDisplay(raw: String): String =
-            sanitizeMeaningWord(raw, maxChars = 40)
-
-        /** 最终释义清洗：单行、去括号前缀循环、最多 4~5 段、限长。 */
         fun sanitizeMeaningWord(raw: String, maxChars: Int = 48): String {
             var text = raw.trim().replace(Regex("\\s*\\n+\\s*"), " ").trim()
             if (text.isEmpty()) return ""
 
-            // 1) 常见循环：“（价格）上涨；（价格）下跌；（价格）…” 连续出现同一括号前缀
-            val bracketPrefix = Regex("（[^）]{1,6}）|（[^)]{1,6}\\)|\\([^)]{1,6}\\)")
+            val bracketPrefix = Regex("（[^）]{1,6}）|\\([^)]{1,6}\\)")
             val prefixMatches = bracketPrefix.findAll(text).toList()
             if (prefixMatches.size >= 3) {
-                val first = prefixMatches[0].value
                 val secondStart = prefixMatches[1].range.first
                 text = text.substring(0, secondStart).trimEnd('；', ';', '，', ' ')
             }
 
-            // 2) 通用的连续重复子串检测：同一 2~12 字符片段连续出现 >=3 次
             val loopIndex = findRepetitionIndex(text)
             if (loopIndex >= 0) {
                 text = text.substring(0, loopIndex).trimEnd('；', ';', '，', ' ')
             }
 
-            // 3) 按分号分段，最多保留 5 段（1 个词性 + 最多 4 个义项）
             val parts = text.split('；', ';')
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .take(5)
             var joined = parts.joinToString("；")
 
-            // 4) 超长时在分号边界截断，避免截断半个括号
             if (joined.length > maxChars) {
                 joined = joined.take(maxChars)
                 val lastSep = maxOf(joined.lastIndexOf('；'), joined.lastIndexOf(';'))
@@ -515,7 +491,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                 joined = joined.trimEnd('；', ';', '，', ' ')
             }
 
-            // 5) 括号未闭合时去掉末尾半个括号
             val openFull = joined.count { it == '（' }
             val closeFull = joined.count { it == '）' }
             if (openFull > closeFull) {
