@@ -36,7 +36,14 @@ data class AiSettings(
     val explanationMode: ExplanationMode = ExplanationMode.DETAILED,
     val customPrompt: String = "",
     val answerMode: AiAnswerMode = AiAnswerMode.API,
+    val explainSource: AiExplainSource = AiExplainSource.API,
 )
+
+@Serializable
+enum class AiExplainSource {
+    API,        // OpenAI 兼容 API
+    BILIBILI,   // B 站 Index-Translate 免费接口
+}
 
 @Serializable
 data class SpeechSettings(

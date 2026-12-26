@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +72,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -80,6 +83,7 @@ import com.kus.jiwei.data.fileJson
 import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.main.LocalAppContainer
 import com.kus.jiwei.model.AiAnswerMode
+import com.kus.jiwei.model.AiExplainSource
 import com.kus.jiwei.model.DiagramSpec
 import com.kus.jiwei.model.ExplanationMode
 import com.kus.jiwei.network.BilibiliTranslator
@@ -89,9 +93,6 @@ import com.kus.jiwei.ui.components.FunctionDiagram
 import com.kus.jiwei.ui.components.MotionVisibility
 import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.theme.LocalAppSettings
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.ui.unit.IntSize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,6 +227,8 @@ fun WordPage(
 
             else -> {
                 val aiFeature = settings.featureEnabled(FeatureFlag.AI_EXPLAIN)
+                val explainSource = settings.ai.explainSource
+                val isBilibiliSource = explainSource == AiExplainSource.BILIBILI
                 val aiReady = settings.ai.apiKey.isNotBlank() &&
                     settings.ai.baseUrl.isNotBlank() &&
                     settings.ai.model.isNotBlank()
@@ -464,41 +467,76 @@ fun WordPage(
                                 )
                             } else {
                                 Text(
-                                    text = "解释风格",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                ExplanationModeSelector(
-                                    current = settings.ai.explanationMode,
-                                    onSelect = viewModel::setExplanationMode,
-                                )
-                                if (settings.ai.explanationMode == ExplanationMode.CUSTOM) {
-                                    OutlinedTextField(
-                                        value = settings.ai.customPrompt,
-                                        onValueChange = viewModel::setCustomPrompt,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("自定义要求") },
-                                        minLines = 2,
-                                        maxLines = 5,
-                                    )
-                                }
-
-                                Text(
-                                    text = "回答方式",
+                                    text = "解释来源",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     FilterChip(
-                                        selected = answerMode == AiAnswerMode.API,
-                                        onClick = { viewModel.setAnswerMode(AiAnswerMode.API) },
-                                        label = { Text("API 回答") },
+                                        selected = explainSource == AiExplainSource.API,
+                                        onClick = {
+                                            viewModel.setExplainSource(AiExplainSource.API)
+                                        },
+                                        label = { Text("自己的 API") },
                                     )
                                     FilterChip(
-                                        selected = answerMode == AiAnswerMode.CLIENT,
-                                        onClick = { viewModel.setAnswerMode(AiAnswerMode.CLIENT) },
-                                        label = { Text("DeepSeek 客户端") },
+                                        selected = explainSource == AiExplainSource.BILIBILI,
+                                        onClick = {
+                                            viewModel.setExplainSource(AiExplainSource.BILIBILI)
+                                        },
+                                        label = { Text("B 站翻译") },
                                     )
+                                }
+
+                                if (isBilibiliSource) {
+                                    Text(
+                                        text = "将使用 B 站 Index-Translate 免费模型生成纯文本解释，" +
+                                            "不生成函数图；如需函数图请切换到「自己的 API」。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "解释风格",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    ExplanationModeSelector(
+                                        current = settings.ai.explanationMode,
+                                        onSelect = viewModel::setExplanationMode,
+                                    )
+                                    if (settings.ai.explanationMode == ExplanationMode.CUSTOM) {
+                                        OutlinedTextField(
+                                            value = settings.ai.customPrompt,
+                                            onValueChange = viewModel::setCustomPrompt,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("自定义要求") },
+                                            minLines = 2,
+                                            maxLines = 5,
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "回答方式",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = answerMode == AiAnswerMode.API,
+                                            onClick = {
+                                                viewModel.setAnswerMode(AiAnswerMode.API)
+                                            },
+                                            label = { Text("API 回答") },
+                                        )
+                                        FilterChip(
+                                            selected = answerMode == AiAnswerMode.CLIENT,
+                                            onClick = {
+                                                viewModel.setAnswerMode(AiAnswerMode.CLIENT)
+                                            },
+                                            label = { Text("DeepSeek 客户端") },
+                                        )
+                                    }
                                 }
 
                                 MotionVisibility(visible = hasAiContent) {
@@ -522,6 +560,35 @@ fun WordPage(
                                 }
 
                                 when {
+                                    state.explaining -> {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = "AI 正在思考…",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+
+                                    isBilibiliSource -> {
+                                        FilledTonalButton(onClick = viewModel::explain) {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                if (hasAiContent) "重新生成" else "用 B 站翻译解释",
+                                            )
+                                        }
+                                    }
+
                                     answerMode == AiAnswerMode.CLIENT -> {
                                         Text(
                                             text = "将把提示词与单词发送到 DeepSeek 客户端；" +
@@ -545,21 +612,6 @@ fun WordPage(
                                                 text = "自定义风格需要先填写自定义要求。",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
-                                    }
-
-                                    state.explaining -> {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(20.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                            Text(
-                                                text = "AI 正在思考…",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
                                     }
@@ -665,7 +717,8 @@ private fun TranslatorPromptDialog(
                 }
                 SettingSwitchRow(
                     title = "使用自定义提示词",
-                    description = "开启后，下方内容会作为 system 消息发送给翻译模型，仅用于单词释义",
+                    description = "开启后，下方内容会作为 system 消息发送给翻译模型；" +
+                        "同时影响短释义和 AI 解释",
                     checked = useCustomPrompt,
                     onCheckedChange = onUseCustomPromptChange,
                 )

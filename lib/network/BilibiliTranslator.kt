@@ -52,7 +52,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                 output[chunk[index]] = translation
             }
 
-            // 批量解析失败或漏词时，逐词兜底；其余词不会因此丢失。
             chunk.filter { it !in output }.forEach { word ->
                 val translated = complete(
                     prompt = buildSinglePrompt(word, target),
@@ -89,8 +88,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
     /**
      * 生成单词旁边的短释义。这里不是逐字翻译，而是利用 B 站翻译模型的
      * 指令跟随能力，让它给出常用词义和词性。
-     *
-     * 自定义提示词只在这里作为 system 消息注入，避免干扰批量翻译的 JSON 输出。
      */
     suspend fun translateWordMeaning(
         word: String,
@@ -115,6 +112,66 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             model = settings.model,
             systemPrompt = systemPrompt,
         ).getOrThrow().trim()
+    }
+
+    /**
+     * 用 B 站免费模型生成一份纯文本 AI 解释。
+     * 与 [translateWordMeaning] 不同：输出是段落式学习解释，不追求词典式短格式。
+     * 不生成 DiagramSpec，diagram 由调用方决定是否保留。
+     */
+    suspend fun explainWord(
+        word: String,
+        meaning: String?,
+        settings: TranslatorSettings,
+    ): Result<String> = runCatching {
+        val safeWord = word.trim()
+        if (safeWord.isEmpty()) error("找不到单词")
+        val target = targetLanguageName(settings.targetLanguage)
+        val systemPrompt = buildExplainSystemPrompt(target, settings)
+        val userPrompt = buildExplainUserPrompt(safeWord, meaning, target)
+        complete(
+            prompt = userPrompt,
+            maxTokens = 2048,
+            model = settings.model,
+            systemPrompt = systemPrompt,
+        ).getOrThrow().trim()
+    }
+
+    private fun buildExplainSystemPrompt(
+        target: String,
+        settings: TranslatorSettings,
+    ): String = buildString {
+        append("你是一个英语学习助手，用")
+        append(target)
+        append("解释英语单词。\n")
+        append("要求：\n")
+        append("- 解释核心含义、常见用法和记忆技巧\n")
+        append("- 可以提到词根词缀、近义词辨析、常见搭配\n")
+        append("- 篇幅适中，重点突出，适合学习记忆\n")
+        append("- 直接输出正文，不要 Markdown 标题层级或代码块\n")
+        append("- 使用纯文本，不要输出 JSON、HTML 或特殊标记\n")
+        val custom = settings.customPrompt.trim()
+        if (settings.useCustomPrompt && custom.isNotEmpty()) {
+            append("\n用户额外要求：\n")
+            append(custom)
+        }
+    }
+
+    private fun buildExplainUserPrompt(
+        word: String,
+        meaning: String?,
+        target: String,
+    ): String = buildString {
+        append("请解释英语单词 \"")
+        append(word)
+        append("\"。")
+        if (!meaning.isNullOrBlank()) {
+            append("\n英文释义：")
+            append(meaning)
+        }
+        append("\n\n请用")
+        append(target)
+        append("给出解释。")
     }
 
     private suspend fun complete(

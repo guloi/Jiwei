@@ -84,6 +84,7 @@ import com.kus.jiwei.ui.components.SettingsCard
 import com.kus.jiwei.ui.components.MotionVisibility
 import com.kus.jiwei.ui.components.ExplanationModeSelector
 import com.kus.jiwei.network.BilibiliTranslator
+import com.kus.jiwei.model.AiExplainSource
 import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
@@ -357,91 +358,130 @@ fun SettingsPage(
 }
 
             item {
-                SettingsSection(title = "AI 解释") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "兼容 OpenAI 的 /chat/completions 接口；Base URL 填到 /v1 为止。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = settings.ai.baseUrl,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(ai = it.ai.copy(baseUrl = value))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Base URL") },
-                            supportingText = { Text("必填") },
-                            singleLine = true,
-                        )
-                        OutlinedTextField(
-                            value = settings.ai.model,
-                            onValueChange = { value ->
-                                viewModel.update { it.copy(ai = it.ai.copy(model = value)) }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("模型") },
-                            supportingText = { Text("必填") },
-                            singleLine = true,
-                        )
-                        SecretField(
-                            value = settings.ai.apiKey,
-                            onValueChange = { value ->
-                                viewModel.update { it.copy(ai = it.ai.copy(apiKey = value)) }
-                            },
-                            label = "API Key",
-                            visible = showAiKey,
-                            onToggleVisible = { showAiKey = !showAiKey },
-                        )
-                        Text(
-                            text = "解释风格",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        ExplanationModeSelector(
-                            current = settings.ai.explanationMode,
-                            onSelect = { mode ->
-                                viewModel.update {
-                                    it.copy(ai = it.ai.copy(explanationMode = mode))
-                                }
-                            },
-                        )
-                        MotionVisibility(
-                            visible = settings.ai.explanationMode ==
-                                com.kus.jiwei.model.ExplanationMode.CUSTOM,
-                        ) {
-                            OutlinedTextField(
-                                value = settings.ai.customPrompt,
-                                onValueChange = { value ->
-                                    viewModel.update {
-                                        it.copy(ai = it.ai.copy(customPrompt = value))
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                label = { Text("自定义要求") },
-                                supportingText = { Text("选择「自定义」风格时追加到基础提示词后面") },
-                                minLines = 2,
-                                maxLines = 6,
-                            )
-                        }
-                        OutlinedTextField(
-                            value = settings.ai.systemPrompt,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(ai = it.ai.copy(systemPrompt = value))
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("基础提示词") },
-                            supportingText = { Text("所有解释风格共用") },
-                            minLines = 4,
-                            maxLines = 8,
-                        )
+    SettingsSection(title = "AI 解释") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "兼容 OpenAI 的 /chat/completions 接口；Base URL 填到 /v1 为止。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = settings.ai.baseUrl,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(ai = it.ai.copy(baseUrl = value))
                     }
-                }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Base URL") },
+                supportingText = { Text("必填") },
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = settings.ai.model,
+                onValueChange = { value ->
+                    viewModel.update { it.copy(ai = it.ai.copy(model = value)) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("模型") },
+                supportingText = { Text("必填") },
+                singleLine = true,
+            )
+            SecretField(
+                value = settings.ai.apiKey,
+                onValueChange = { value ->
+                    viewModel.update { it.copy(ai = it.ai.copy(apiKey = value)) }
+                },
+                label = "API Key",
+                visible = showAiKey,
+                onToggleVisible = { showAiKey = !showAiKey },
+            )
+
+            Text(
+                text = "解释来源",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = settings.ai.explainSource == AiExplainSource.API,
+                    onClick = {
+                        viewModel.update {
+                            it.copy(ai = it.ai.copy(explainSource = AiExplainSource.API))
+                        }
+                    },
+                    label = { Text("自己的 API") },
+                )
+                FilterChip(
+                    selected = settings.ai.explainSource == AiExplainSource.BILIBILI,
+                    onClick = {
+                        viewModel.update {
+                            it.copy(ai = it.ai.copy(explainSource = AiExplainSource.BILIBILI))
+                        }
+                    },
+                    label = { Text("B 站翻译") },
+                )
             }
+            MotionVisibility(
+                visible = settings.ai.explainSource == AiExplainSource.BILIBILI,
+            ) {
+                Text(
+                    text = "B 站翻译模式使用免费的 Index-Translate 接口，" +
+                        "不生成函数图；上方的 Base URL / 模型 / API Key 只在使用" +
+                        "「自己的 API」时生效。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // 以下原有内容保持不变：解释风格、自定义要求、基础提示词
+            Text(
+                text = "解释风格",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ExplanationModeSelector(
+                current = settings.ai.explanationMode,
+                onSelect = { mode ->
+                    viewModel.update {
+                        it.copy(ai = it.ai.copy(explanationMode = mode))
+                    }
+                },
+            )
+            MotionVisibility(
+                visible = settings.ai.explanationMode ==
+                    com.kus.jiwei.model.ExplanationMode.CUSTOM,
+            ) {
+                OutlinedTextField(
+                    value = settings.ai.customPrompt,
+                    onValueChange = { value ->
+                        viewModel.update {
+                            it.copy(ai = it.ai.copy(customPrompt = value))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("自定义要求") },
+                    supportingText = { Text("选择「自定义」风格时追加到基础提示词后面") },
+                    minLines = 2,
+                    maxLines = 6,
+                )
+            }
+            OutlinedTextField(
+                value = settings.ai.systemPrompt,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(ai = it.ai.copy(systemPrompt = value))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("基础提示词") },
+                supportingText = { Text("所有解释风格共用") },
+                minLines = 4,
+                maxLines = 8,
+            )
+        }
+    }
+}
 
             item {
                 SettingsSection(title = "朗读") {

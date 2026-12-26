@@ -12,6 +12,7 @@ import com.kus.jiwei.data.SubjectRepository
 import com.kus.jiwei.data.fileJson
 import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.model.AiAnswerMode
+import com.kus.jiwei.model.AiExplainSource
 import com.kus.jiwei.model.DiagramSpec
 import com.kus.jiwei.model.ExplanationMode
 import com.kus.jiwei.model.WordEntry
@@ -114,10 +115,6 @@ class WordViewModel(
             }
     }
 
-    /**
-     * 新字段 meaning-word 缺失时，只用当前词触发自动翻译。
-     * 翻译结果先进入窗口/待写入队列，不阻塞页面显示。
-     */
     private fun maybeAutoTranslateMeaningWord(word: WordEntry) {
         if (!word.meaningWord.isNullOrBlank()) return
         if (_uiState.value.meaningWordLoading) return
@@ -155,10 +152,6 @@ class WordViewModel(
         }
     }
 
-    /**
-     * 用户主动触发的重新翻译：不走 AUTO_TRANSLATE 开关，
-     * 也不看 meaningWord 是否已有值。完成后仍然走待写入队列。
-     */
     fun retranslateMeaningWord() {
         val word = _uiState.value.word ?: return
         if (_uiState.value.meaningWordLoading) return
@@ -234,6 +227,14 @@ class WordViewModel(
         }
     }
 
+    /**
+     * 根据 explainSource 分派：
+     * - API 模式：原有的 aiClient.explain，支持 DiagramSpec；
+     * - B 站翻译模式：BilibiliTranslator.explainWord，纯文本解释，不生成函数图。
+     *
+     * 两种模式写入都走 setAiExplanation；B 站翻译模式传入 diagram = null 会清空
+     * 之前可能由 API 生成的函数图，保证文本与图表匹配。
+     */
     fun explain() {
         if (_uiState.value.explaining) return
         val word = _uiState.value.word
@@ -242,15 +243,24 @@ class WordViewModel(
             return
         }
         val settings = settingsRepository.settings.value
-        if (settings.ai.answerMode == AiAnswerMode.CLIENT) {
-            _uiState.update { it.copy(error = "当前是 DeepSeek 客户端模式") }
-            return
-        }
         if (!settings.featureEnabled(FeatureFlag.AI_EXPLAIN)) {
             _uiState.update { it.copy(error = "AI 解释已在设置中关闭") }
             return
         }
+        when (settings.ai.explainSource) {
+            AiExplainSource.BILIBILI -> explainWithBilibili(word)
+            AiExplainSource.API -> {
+                if (settings.ai.answerMode == AiAnswerMode.CLIENT) {
+                    _uiState.update { it.copy(error = "当前是 DeepSeek 客户端模式") }
+                    return
+                }
+                explainWithApi(word)
+            }
+        }
+    }
 
+    private fun explainWithApi(word: WordEntry) {
+        val settings = settingsRepository.settings.value
         viewModelScope.launch {
             _uiState.update { it.copy(explaining = true, error = null) }
             aiClient.explain(word.word, word.meaning, settings.ai)
@@ -273,6 +283,34 @@ class WordViewModel(
                 .onFailure { throwable ->
                     _uiState.update { it.copy(error = throwable.readableMessage()) }
                 }
+            _uiState.update { it.copy(explaining = false) }
+        }
+    }
+
+    private fun explainWithBilibili(word: WordEntry) {
+        val settings = settingsRepository.settings.value
+        viewModelScope.launch {
+            _uiState.update { it.copy(explaining = true, error = null) }
+            translator.explainWord(
+                word = word.word,
+                meaning = word.meaning,
+                settings = settings.translator,
+            ).onSuccess { text ->
+                val saved = subjectRepository.setAiExplanation(
+                    type = type,
+                    fileName = fileName,
+                    wordIndex = wordIndex,
+                    text = text,
+                    diagram = null,
+                )
+                if (!saved) {
+                    _uiState.update { it.copy(error = "AI 解释写入失败") }
+                } else {
+                    refreshCurrentWord()
+                }
+            }.onFailure { throwable ->
+                _uiState.update { it.copy(error = throwable.readableMessage()) }
+            }
             _uiState.update { it.copy(explaining = false) }
         }
     }
@@ -322,6 +360,10 @@ class WordViewModel(
 
     fun setAnswerMode(mode: AiAnswerMode) {
         settingsRepository.update { it.copy(ai = it.ai.copy(answerMode = mode)) }
+    }
+
+    fun setExplainSource(source: AiExplainSource) {
+        settingsRepository.update { it.copy(ai = it.ai.copy(explainSource = source)) }
     }
 
     fun refreshBalance(force: Boolean = true) {
