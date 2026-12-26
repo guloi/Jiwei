@@ -784,31 +784,7 @@ private fun AccentSwatch(
                 drawArc(tertiary, 90f, 90f, true, topLeft, arcSize)
                 drawArc(container, 0f, 90f, true, topLeft, arcSize)
             }
-            AnimatedVisibility(
-                visible = selected,
-                enter = androidx.compose.animation.scaleIn(
-                    initialScale = 0.5f,
-                    animationSpec = bouncySpring(),
-                ) + androidx.compose.animation.fadeIn(animationSpec = bouncySpring()),
-                exit = androidx.compose.animation.scaleOut(
-                    targetScale = 0.5f,
-                    animationSpec = bouncySpring(),
-                ) + androidx.compose.animation.fadeOut(animationSpec = bouncySpring()),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Check,
-                        contentDescription = "已选中",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
+            SwatchCheckBadge(selected)
         }
         Text(
             text = label,
@@ -821,6 +797,35 @@ private fun AccentSwatch(
                 .fillMaxWidth()
                 .padding(top = 4.dp),
         )
+    }
+}
+
+@Composable
+private fun SwatchCheckBadge(visible: Boolean) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.scaleIn(
+            initialScale = 0.5f,
+            animationSpec = bouncySpring(),
+        ) + androidx.compose.animation.fadeIn(animationSpec = bouncySpring()),
+        exit = androidx.compose.animation.scaleOut(
+            targetScale = 0.5f,
+            animationSpec = bouncySpring(),
+        ) + androidx.compose.animation.fadeOut(animationSpec = bouncySpring()),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Check,
+                contentDescription = "已选中",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 
