@@ -72,6 +72,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -249,7 +250,6 @@ fun WordPage(
                     settings.ai.customPrompt.isNotBlank()
                 val hideDetails = dictationActive && !dictationRevealed
 
-                // 短释义在流式生成期间优先显示 streaming 文本，否则回退到已保存值
                 val meaningWordDisplay = state.meaningWordStreaming
                     ?.takeIf { it.isNotEmpty() }
                     ?: word.meaningWord
@@ -1031,12 +1031,18 @@ private fun WordHero(
                     fontWeight = FontWeight.Bold,
                 )
                 if (!meaningWord.isNullOrBlank() || meaningWordLoading) {
+                    val meaningText = meaningWord.orEmpty()
+                    val meaningStyle = when {
+                        meaningText.length <= 8 -> MaterialTheme.typography.headlineSmall
+                        meaningText.length <= 24 -> MaterialTheme.typography.titleLarge
+                        else -> MaterialTheme.typography.titleMedium
+                    }
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     ) {
-                        if (meaningWordLoading && meaningWord.isNullOrBlank()) {
+                        if (meaningWordLoading && meaningText.isBlank()) {
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -1050,10 +1056,12 @@ private fun WordHero(
                             }
                         } else {
                             Text(
-                                text = meaningWord.orEmpty(),
-                                style = MaterialTheme.typography.displaySmall,
+                                text = meaningText,
+                                style = meaningStyle,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
                     }

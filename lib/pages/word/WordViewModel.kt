@@ -40,9 +40,7 @@ data class WordUiState(
     val meaningWordLoading: Boolean = false,
     val translatingMeaning: Boolean = false,
     val meaningTranslation: String? = null,
-    /** 短释义流式过程中的临时文本，结束后清空并回退到 word.meaningWord。 */
     val meaningWordStreaming: String? = null,
-    /** B 站翻译模式 AI 解释流式过程中的临时文本，结束后清空。 */
     val explanationStreaming: String? = null,
 )
 
@@ -126,9 +124,6 @@ class WordViewModel(
         launchMeaningWordTask(word, "自动翻译单词释义失败")
     }
 
-    /**
-     * 用户主动触发的重新翻译：不受 AUTO_TRANSLATE 开关限制，也不看 meaningWord 是否已有值。
-     */
     fun retranslateMeaningWord() {
         val word = _uiState.value.word ?: return
         if (_uiState.value.meaningWordLoading) return
@@ -150,17 +145,19 @@ class WordViewModel(
                 settings = settingsRepository.settings.value.translator,
                 onDelta = { delta ->
                     builder.append(delta)
-                    val snapshot = builder.toString()
+                    val cleaned = BilibiliTranslator.sanitizeMeaningWordDisplay(
+                        builder.toString(),
+                    )
                     _uiState.update { state ->
                         if (state.word?.word == word.word) {
-                            state.copy(meaningWordStreaming = snapshot)
+                            state.copy(meaningWordStreaming = cleaned)
                         } else {
                             state
                         }
                     }
                 },
             ).onSuccess { raw ->
-                val translated = raw.trim()
+                val translated = BilibiliTranslator.sanitizeMeaningWord(raw)
                 if (translated.isNotEmpty()) {
                     subjectRepository.enqueueMeaningWord(
                         type = type,
@@ -422,8 +419,6 @@ class WordViewModel(
             null
         }
     }
-
-    // ---- B 站翻译设置 ----
 
     fun setTranslatorModel(model: String) {
         settingsRepository.update {

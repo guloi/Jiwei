@@ -21,10 +21,11 @@ import java.util.Locale
 /**
  * B 站 Index-Translate 免费公共翻译 API（OpenAI Chat Completions 兼容）。
  *
- * 速度策略：
- * - 单词释义和 AI 解释走 SSE 流式（stream=true），边收边显示，首字几百毫秒；
- * - 批量补全 `meaning` 需要完整 JSON 结构，保持非流式；
- * - max_tokens 按任务下调：短释义 256、单句翻译 512、AI 解释 1024、批量 1024。
+ * 防循环策略：
+ * - 不用 temperature=0.0，释义给 0.25，解释给 0.35；
+ * - 加 frequency_penalty / presence_penalty，抑制“（价格）…”这种模板复读；
+ * - 短释义带 stop=["\n"]，并限制 max_tokens=96；
+ * - 客户端再做一次循环检测、分段截断和字数上限。
  */
 class BilibiliTranslator(private val client: OkHttpClient) {
 
@@ -49,6 +50,9 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                 prompt = batchPrompt,
                 maxTokens = BATCH_MAX_TOKENS,
                 model = settings.model,
+                temperature = 0.1,
+                frequencyPenalty = 0.2,
+                presencePenalty = 0.1,
             ).getOrThrow()
             val batch = parseBatch(batchContent, chunk.size)
 
@@ -61,6 +65,9 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                     prompt = buildSinglePrompt(word, target),
                     maxTokens = SINGLE_MAX_TOKENS,
                     model = settings.model,
+                    temperature = 0.1,
+                    frequencyPenalty = 0.2,
+                    presencePenalty = 0.1,
                 ).getOrNull()
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
@@ -86,12 +93,14 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             prompt = buildSinglePrompt(content, target),
             maxTokens = SINGLE_MAX_TOKENS,
             model = settings.model,
+            temperature = 0.1,
+            frequencyPenalty = 0.2,
+            presencePenalty = 0.1,
         ).getOrThrow().trim()
     }
 
     /**
-     * 生成单词旁边的短释义。走流式，[onDelta] 会在每收到一段增量时回调，
-     * 调用方可以边收边更新 UI。最终返回拼接好的完整文本。
+     * 生成单词旁边的短释义。走流式，带 stop 和客户端循环截断。
      */
     suspend fun translateWordMeaning(
         word: String,
@@ -103,10 +112,12 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         val target = targetLanguageName(settings.targetLanguage)
         val safeWord = content.replace("\\", "\\\\").replace("\"", "\\\"")
         val prompt = """
-            请把英语单词 "$safeWord" 翻译成$target，并给出它的常用词义和词性。
-            只输出词典式短释义，不要解释、不要例句、不要 Markdown，整条结果保持一行。
-            格式为“词性缩写. 常用词义”，多个词性之间用“；”分隔；词性缩写使用 n. / v. / adj. / adv. / prep. / pron. / conj. / art. / num. / int. 等标准缩写。
-            每个词性只保留最常用的 1~3 个义项。
+            请为英语单词 "$safeWord" 生成极简词典释义（$target）。
+            要求：
+            1. 只输出一行，格式如：v. 跑；运行；管理 或 n. 跑步；奔跑
+            2. 只保留最常用的 1~2 个词性，每个词性最多 2 个义项，整条不超过 25 个汉字
+            3. 不要输出生僻义项，不要枚举“（价格）…”这类特定语境用法
+            4. 不要解释、不要例句、不要 Markdown、不要结尾标点
         """.trimIndent()
         val systemPrompt = settings.customPrompt
             .trim()
@@ -115,14 +126,18 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             prompt = prompt,
             maxTokens = MEANING_MAX_TOKENS,
             model = settings.model,
+            temperature = 0.25,
+            frequencyPenalty = 0.45,
+            presencePenalty = 0.3,
             systemPrompt = systemPrompt,
+            stop = listOf("\n"),
+            maxChars = MEANING_STREAM_MAX_CHARS,
             onDelta = onDelta,
-        ).getOrThrow().trim()
+        ).getOrThrow().let(::sanitizeMeaningWord)
     }
 
     /**
      * 用 B 站免费模型生成纯文本 AI 解释。走流式。
-     * 不生成 DiagramSpec。
      */
     suspend fun explainWord(
         word: String,
@@ -139,6 +154,9 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             prompt = userPrompt,
             maxTokens = EXPLAIN_MAX_TOKENS,
             model = settings.model,
+            temperature = 0.35,
+            frequencyPenalty = 0.3,
+            presencePenalty = 0.2,
             systemPrompt = systemPrompt,
             onDelta = onDelta,
         ).getOrThrow().trim()
@@ -181,19 +199,25 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         append("给出解释。")
     }
 
-    /** 非流式调用，用于需要完整结构的批量翻译。 */
     private suspend fun complete(
         prompt: String,
         maxTokens: Int,
         model: String = MODEL,
+        temperature: Double = 0.1,
+        frequencyPenalty: Double = 0.2,
+        presencePenalty: Double = 0.1,
         systemPrompt: String? = null,
     ): Result<String> = runCatching {
         val payload = buildPayload(
             prompt = prompt,
             maxTokens = maxTokens,
             model = model,
+            temperature = temperature,
+            frequencyPenalty = frequencyPenalty,
+            presencePenalty = presencePenalty,
             systemPrompt = systemPrompt,
             stream = false,
+            stop = null,
         )
         val request = buildRequest(payload)
         withContext(Dispatchers.IO) {
@@ -222,31 +246,33 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         }
     }
 
-    /**
-     * SSE 流式调用。逐行读取 `data:` 载荷，解析 `choices[0].delta.content`，
-     * 每次收到非空增量就回调 [onDelta]。`[DONE]` 或连接关闭时结束。
-     *
-     * 由于请求里 `enable_thinking=false`，正常情况下不会出现 `<think>` 块，
-     * 这里不做逐块的 think 过滤，只累加增量。若服务端忽略该参数返回了 think 块，
-     * 最终文本会保留原样——与网页版行为一致。
-     */
     private suspend fun completeStream(
         prompt: String,
         maxTokens: Int,
         model: String = MODEL,
+        temperature: Double = 0.3,
+        frequencyPenalty: Double = 0.3,
+        presencePenalty: Double = 0.2,
         systemPrompt: String? = null,
+        stop: List<String>? = null,
+        maxChars: Int? = null,
         onDelta: (String) -> Unit = {},
     ): Result<String> = runCatching {
         val payload = buildPayload(
             prompt = prompt,
             maxTokens = maxTokens,
             model = model,
+            temperature = temperature,
+            frequencyPenalty = frequencyPenalty,
+            presencePenalty = presencePenalty,
             systemPrompt = systemPrompt,
             stream = true,
+            stop = stop,
         )
         val request = buildRequest(payload)
         withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { response ->
+            val call = client.newCall(request)
+            call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val bodyText = response.body?.string().orEmpty()
                     error(httpErrorMessage(response.code, bodyText))
@@ -260,8 +286,19 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                     if (data.isEmpty()) continue
                     if (data == "[DONE]") break
                     val delta = extractDelta(data) ?: continue
-                    if (delta.isNotEmpty()) {
-                        result.append(delta)
+                    if (delta.isEmpty()) continue
+
+                    result.append(delta)
+
+                    // 客户端循环/超长保护：达到阈值就取消请求，避免继续烧 token
+                    if (maxChars != null) {
+                        val current = result.toString()
+                        if (current.length >= maxChars || hasObviousLoop(current)) {
+                            call.cancel()
+                            break
+                        }
+                        onDelta(delta)
+                    } else {
                         onDelta(delta)
                     }
                 }
@@ -288,8 +325,12 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         prompt: String,
         maxTokens: Int,
         model: String,
+        temperature: Double,
+        frequencyPenalty: Double,
+        presencePenalty: Double,
         systemPrompt: String?,
         stream: Boolean,
+        stop: List<String>?,
     ): String {
         val messages = buildJsonArray {
             if (!systemPrompt.isNullOrBlank()) {
@@ -306,9 +347,16 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         return buildJsonObject {
             put("model", JsonPrimitive(model))
             put("messages", messages)
-            put("temperature", JsonPrimitive(0.0))
+            put("temperature", JsonPrimitive(temperature))
+            put("frequency_penalty", JsonPrimitive(frequencyPenalty))
+            put("presence_penalty", JsonPrimitive(presencePenalty))
             put("max_tokens", JsonPrimitive(maxTokens))
             put("stream", JsonPrimitive(stream))
+            if (!stop.isNullOrEmpty()) {
+                put("stop", buildJsonArray {
+                    stop.forEach { add(JsonPrimitive(it)) }
+                })
+            }
             put("chat_template_kwargs", buildJsonObject {
                 put("enable_thinking", JsonPrimitive(false))
             })
@@ -417,18 +465,97 @@ class BilibiliTranslator(private val client: OkHttpClient) {
     companion object {
         private const val API_URL = "https://index-translate.bilibili.com/v1/chat/completions"
         private const val MODEL = "Index-Translate-35B-A3B"
-
-        /** 批量补全 meaning 时每批发多少个词。降低单批数量，单次请求更快返回。 */
         private const val CHUNK_SIZE = 10
 
-        /** 各任务 max_tokens 上限。短释义 256 已远超需要，避免模型多写。 */
-        private const val MEANING_MAX_TOKENS = 256
+        private const val MEANING_MAX_TOKENS = 96
         private const val SINGLE_MAX_TOKENS = 512
         private const val EXPLAIN_MAX_TOKENS = 1024
         private const val BATCH_MAX_TOKENS = 1024
+        private const val MEANING_STREAM_MAX_CHARS = 56
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+
+        /** 流式时给 UI 用的即时清洗：单行、去循环、限长。 */
+        fun sanitizeMeaningWordDisplay(raw: String): String =
+            sanitizeMeaningWord(raw, maxChars = 40)
+
+        /** 最终释义清洗：单行、去括号前缀循环、最多 4~5 段、限长。 */
+        fun sanitizeMeaningWord(raw: String, maxChars: Int = 48): String {
+            var text = raw.trim().replace(Regex("\\s*\\n+\\s*"), " ").trim()
+            if (text.isEmpty()) return ""
+
+            // 1) 常见循环：“（价格）上涨；（价格）下跌；（价格）…” 连续出现同一括号前缀
+            val bracketPrefix = Regex("（[^）]{1,6}）|（[^)]{1,6}\\)|\\([^)]{1,6}\\)")
+            val prefixMatches = bracketPrefix.findAll(text).toList()
+            if (prefixMatches.size >= 3) {
+                val first = prefixMatches[0].value
+                val secondStart = prefixMatches[1].range.first
+                text = text.substring(0, secondStart).trimEnd('；', ';', '，', ' ')
+            }
+
+            // 2) 通用的连续重复子串检测：同一 2~12 字符片段连续出现 >=3 次
+            val loopIndex = findRepetitionIndex(text)
+            if (loopIndex >= 0) {
+                text = text.substring(0, loopIndex).trimEnd('；', ';', '，', ' ')
+            }
+
+            // 3) 按分号分段，最多保留 5 段（1 个词性 + 最多 4 个义项）
+            val parts = text.split('；', ';')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .take(5)
+            var joined = parts.joinToString("；")
+
+            // 4) 超长时在分号边界截断，避免截断半个括号
+            if (joined.length > maxChars) {
+                joined = joined.take(maxChars)
+                val lastSep = maxOf(joined.lastIndexOf('；'), joined.lastIndexOf(';'))
+                if (lastSep > 6) joined = joined.substring(0, lastSep)
+                joined = joined.trimEnd('；', ';', '，', ' ')
+            }
+
+            // 5) 括号未闭合时去掉末尾半个括号
+            val openFull = joined.count { it == '（' }
+            val closeFull = joined.count { it == '）' }
+            if (openFull > closeFull) {
+                val idx = joined.lastIndexOf('（')
+                if (idx > 0) joined = joined.substring(0, idx).trimEnd('；', ';', ' ', '，')
+            }
+            val openHalf = joined.count { it == '(' }
+            val closeHalf = joined.count { it == ')' }
+            if (openHalf > closeHalf) {
+                val idx = joined.lastIndexOf('(')
+                if (idx > 0) joined = joined.substring(0, idx).trimEnd('；', ';', ' ', '，')
+            }
+            return joined.trim()
+        }
+
+        private fun hasObviousLoop(text: String): Boolean {
+            if (findRepetitionIndex(text) >= 0) return true
+            val bracketPrefix = Regex("（[^）]{1,6}）|\\([^)]{1,6}\\)")
+            return bracketPrefix.findAll(text).count() >= 3
+        }
+
+        private fun findRepetitionIndex(text: String): Int {
+            val n = text.length
+            val maxLen = minOf(12, n / 3)
+            if (maxLen < 2) return -1
+            for (len in 2..maxLen) {
+                var i = 0
+                while (i + len * 3 <= n) {
+                    val seg = text.substring(i, i + len)
+                    if (seg.isNotBlank() &&
+                        text.startsWith(seg, i + len) &&
+                        text.startsWith(seg, i + 2 * len)
+                    ) {
+                        return i
+                    }
+                    i++
+                }
+            }
+            return -1
+        }
 
         val AVAILABLE_MODELS: List<Pair<String, String>> = listOf(
             "Index-Translate-35B-A3B" to "35B（旗舰）",
