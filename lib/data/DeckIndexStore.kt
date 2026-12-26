@@ -60,7 +60,7 @@ object DeckIndexStore {
         name = pack.name,
         description = pack.description,
         words = pack.words.map { it.word },
-        missingMeanings = pack.words.count { it.meaning-word.isNullOrBlank() },
+        missingMeanings = pack.words.count { it.`meaning-word`.isNullOrBlank() },
         sourceSize = file.length(),
         sourceModified = file.lastModified(),
     )
