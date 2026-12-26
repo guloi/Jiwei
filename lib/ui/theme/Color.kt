@@ -146,14 +146,3 @@ fun seededScheme(
         )
     }
 }
-
-/** 取色盘色块：主色 / 三色 / 主色容器色。 */
-fun accentSwatch(
-    seed: Color,
-    style: ColorStyle,
-    spec: ColorSpec,
-    dark: Boolean,
-): Triple<Color, Color, Color> {
-    val scheme = seededScheme(seed, style, spec, dark)
-    return Triple(scheme.primary, scheme.tertiary, scheme.primaryContainer)
-}

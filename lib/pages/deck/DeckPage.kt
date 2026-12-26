@@ -69,7 +69,8 @@ import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.bouncyPress
 import com.kus.jiwei.ui.components.rememberHapticClick
 import com.kus.jiwei.ui.theme.LocalAppSettings
-import com.kus.jiwei.ui.theme.bouncySizeSpring
+import com.kus.jiwei.ui.theme.JiweiMotion
+import com.kus.jiwei.ui.theme.LocalMotionEnabled
 import androidx.compose.material.icons.filled.MenuBook
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -339,10 +340,15 @@ private fun DeckHeader(
     onResume: (Int) -> Unit,
     onLoadPrevious: (() -> Unit)? = null,
 ) {
+    val motion = LocalMotionEnabled.current
+    val baseModifier = Modifier.fillMaxWidth()
+    val headerModifier = if (motion) {
+        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
+    } else {
+        baseModifier
+    }
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = bouncySizeSpring()),
+        modifier = headerModifier,
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,

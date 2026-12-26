@@ -9,8 +9,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -89,17 +83,13 @@ import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.components.SettingsCard
 import com.kus.jiwei.ui.components.MotionVisibility
 import com.kus.jiwei.ui.components.ExplanationModeSelector
-import com.kus.jiwei.ui.components.bouncyPress
-import com.kus.jiwei.ui.components.rememberHapticClick
+import com.kus.jiwei.network.BilibiliTranslator
 import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
 @Composable
 fun SettingsPage(
     onBack: () -> Unit,
-    onOpenAppearance: () -> Unit,
-    showBack: Boolean = true,
-    nestedInMain: Boolean = false,
 ) {
     val container = LocalAppContainer.current
     val viewModel: SettingsViewModel = viewModel(
@@ -137,11 +127,6 @@ fun SettingsPage(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = if (nestedInMain) {
-            WindowInsets(0, 0, 0, 0)
-        } else {
-            ScaffoldDefaults.contentWindowInsets
-        },
         topBar = {
             TopAppBar(
                 title = {
@@ -151,13 +136,11 @@ fun SettingsPage(
                     )
                 },
                 navigationIcon = {
-                    if (showBack) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "返回",
-                            )
-                        }
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -187,7 +170,98 @@ fun SettingsPage(
                             },
                         )
                         Spacer(Modifier.height(14.dp))
-                        AppearanceEntryRow(onClick = onOpenAppearance)
+                        val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                        val dynamicActive = settings.appearance.dynamicColor && dynamicSupported
+                        SettingSwitchRow(
+                            title = "莫奈动态取色",
+                            description = if (dynamicSupported) {
+                                "使用壁纸颜色；颜色标准与预设会自动收起"
+                            } else {
+                                "需要 Android 12 及以上"
+                            },
+                            checked = dynamicActive,
+                            enabled = dynamicSupported,
+                            onCheckedChange = { checked ->
+                                viewModel.update {
+                                    it.copy(
+                                        appearance = it.appearance.copy(dynamicColor = checked),
+                                    )
+                                }
+                            },
+                        )
+                        MotionVisibility(visible = !dynamicActive) {
+                            Column(
+                                modifier = Modifier.padding(top = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                ColorSpecSelector(
+                                    current = settings.appearance.colorSpec,
+                                    onSelect = { spec ->
+                                        viewModel.update {
+                                            it.copy(
+                                                appearance = it.appearance.copy(colorSpec = spec),
+                                            )
+                                        }
+                                    },
+                                )
+                                Text(
+                                    text = "色彩风格",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ColorStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = settings.appearance.colorStyle == style,
+                                            onClick = {
+                                                viewModel.update {
+                                                    it.copy(
+                                                        appearance = it.appearance.copy(
+                                                            colorStyle = style,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            label = { Text(style.label) },
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "强调色预设",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                AccentChips(
+                                    current = settings.appearance.accent,
+                                    customAccent = settings.appearance.customAccent,
+                                    onSelect = { preset ->
+                                        viewModel.update {
+                                            it.copy(
+                                                appearance = it.appearance.copy(accent = preset),
+                                            )
+                                        }
+                                    },
+                                )
+                                if (settings.appearance.accent == AccentPreset.CUSTOM) {
+                                    CustomAccentEditor(
+                                        colorValue = settings.appearance.customAccent,
+                                        onChange = { color ->
+                                            viewModel.update {
+                                                it.copy(
+                                                    appearance = it.appearance.copy(
+                                                        accent = AccentPreset.CUSTOM,
+                                                        customAccent = color,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -210,31 +284,77 @@ fun SettingsPage(
             }
 
             item {
-                SettingsSection(title = "翻译") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "使用 B 站 Index-Translate 免费接口补全缺失的英语释义，" +
-                                "不需要填写 API Key。公共接口可能限流。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        OutlinedTextField(
-                            value = settings.translator.targetLanguage,
-                            onValueChange = { value ->
-                                viewModel.update {
-                                    it.copy(
-                                        translator = it.translator.copy(targetLanguage = value),
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("目标语言") },
-                            supportingText = { Text("例如 zh-Hans、zh-Hant、ja") },
-                            singleLine = true,
+    SettingsSection(title = "翻译") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "使用 B 站 Index-Translate 免费接口补全缺失的英语释义，" +
+                    "不需要填写 API Key。公共接口可能限流。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = settings.translator.targetLanguage,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            translator = it.translator.copy(targetLanguage = value),
                         )
                     }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("目标语言") },
+                supportingText = { Text("例如 zh-Hans、zh-Hant、ja") },
+                singleLine = true,
+            )
+            Text(
+                text = "模型",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BilibiliTranslator.AVAILABLE_MODELS.forEach { (id, label) ->
+                    FilterChip(
+                        selected = settings.translator.model == id,
+                        onClick = {
+                            viewModel.update {
+                                it.copy(translator = it.translator.copy(model = id))
+                            }
+                        },
+                        label = { Text(label) },
+                    )
                 }
             }
+            SettingSwitchRow(
+                title = "使用自定义提示词",
+                description = "开启后，下方内容会作为 system 消息发送给翻译模型，仅用于单词释义",
+                checked = settings.translator.useCustomPrompt,
+                onCheckedChange = { checked ->
+                    viewModel.update {
+                        it.copy(translator = it.translator.copy(useCustomPrompt = checked))
+                    }
+                },
+            )
+            MotionVisibility(visible = settings.translator.useCustomPrompt) {
+                OutlinedTextField(
+                    value = settings.translator.customPrompt,
+                    onValueChange = { value ->
+                        viewModel.update {
+                            it.copy(translator = it.translator.copy(customPrompt = value))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("自定义提示词") },
+                    supportingText = { Text("例如：术语对照、风格要求、免译词锁定") },
+                    minLines = 3,
+                    maxLines = 8,
+                )
+            }
+        }
+    }
+}
 
             item {
                 SettingsSection(title = "AI 解释") {
@@ -471,47 +591,6 @@ private fun SettingsSection(
             modifier = Modifier.padding(start = 4.dp),
         )
         SettingsCard(content = content)
-    }
-}
-
-@Composable
-private fun AppearanceEntryRow(onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val click = rememberHapticClick(onClick)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = click,
-            )
-            .bouncyPress(interaction)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Palette,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "外观设置",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = "配色、底栏样式与动画",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

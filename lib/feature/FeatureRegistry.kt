@@ -34,6 +34,12 @@ enum class FeatureFlag(
         description = "点击卡片时给出轻触反馈",
         defaultEnabled = true,
     ),
+    MOTION(
+        id = "motion",
+        title = "界面动效",
+        description = "关闭后减少页面过渡与弹动效果",
+        defaultEnabled = true,
+    ),
     ;
 
     companion object {

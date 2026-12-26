@@ -41,7 +41,11 @@ class BilibiliTranslator(private val client: OkHttpClient) {
                 }
             }.toString()
             val batchPrompt = buildBatchPrompt(sourceJson, target)
-            val batchContent = complete(batchPrompt, maxTokens = 2048).getOrThrow()
+            val batchContent = complete(
+                prompt = batchPrompt,
+                maxTokens = 2048,
+                model = settings.model,
+            ).getOrThrow()
             val batch = parseBatch(batchContent, chunk.size)
 
             batch.forEach { (index, translation) ->
@@ -50,8 +54,11 @@ class BilibiliTranslator(private val client: OkHttpClient) {
 
             // 批量解析失败或漏词时，逐词兜底；其余词不会因此丢失。
             chunk.filter { it !in output }.forEach { word ->
-                val translated = complete(buildSinglePrompt(word, target), maxTokens = 512)
-                    .getOrNull()
+                val translated = complete(
+                    prompt = buildSinglePrompt(word, target),
+                    maxTokens = 512,
+                    model = settings.model,
+                ).getOrNull()
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
                 if (translated != null) {
@@ -72,14 +79,18 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         val content = text.trim()
         if (content.isEmpty()) error("没有可翻译的内容")
         val target = targetLanguageName(settings.targetLanguage)
-        complete(buildSinglePrompt(content, target), maxTokens = 2048)
-            .getOrThrow()
-            .trim()
+        complete(
+            prompt = buildSinglePrompt(content, target),
+            maxTokens = 2048,
+            model = settings.model,
+        ).getOrThrow().trim()
     }
 
     /**
      * 生成单词旁边的短释义。这里不是逐字翻译，而是利用 B 站翻译模型的
      * 指令跟随能力，让它给出常用词义和词性。
+     *
+     * 自定义提示词只在这里作为 system 消息注入，避免干扰批量翻译的 JSON 输出。
      */
     suspend fun translateWordMeaning(
         word: String,
@@ -95,18 +106,38 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             格式为“词性缩写. 常用词义”，多个词性之间用“；”分隔；词性缩写使用 n. / v. / adj. / adv. / prep. / pron. / conj. / art. / num. / int. 等标准缩写。
             每个词性只保留最常用的 1~3 个义项。
         """.trimIndent()
-        complete(prompt, maxTokens = 768).getOrThrow().trim()
+        val systemPrompt = settings.customPrompt
+            .trim()
+            .takeIf { settings.useCustomPrompt && it.isNotEmpty() }
+        complete(
+            prompt = prompt,
+            maxTokens = 768,
+            model = settings.model,
+            systemPrompt = systemPrompt,
+        ).getOrThrow().trim()
     }
 
-    private suspend fun complete(prompt: String, maxTokens: Int): Result<String> = runCatching {
-        val payload = buildJsonObject {
-            put("model", JsonPrimitive(MODEL))
-            put("messages", buildJsonArray {
+    private suspend fun complete(
+        prompt: String,
+        maxTokens: Int,
+        model: String = MODEL,
+        systemPrompt: String? = null,
+    ): Result<String> = runCatching {
+        val messages = buildJsonArray {
+            if (!systemPrompt.isNullOrBlank()) {
                 add(buildJsonObject {
-                    put("role", JsonPrimitive("user"))
-                    put("content", JsonPrimitive(prompt))
+                    put("role", JsonPrimitive("system"))
+                    put("content", JsonPrimitive(systemPrompt))
                 })
+            }
+            add(buildJsonObject {
+                put("role", JsonPrimitive("user"))
+                put("content", JsonPrimitive(prompt))
             })
+        }
+        val payload = buildJsonObject {
+            put("model", JsonPrimitive(model))
+            put("messages", messages)
             put("temperature", JsonPrimitive(0.0))
             put("max_tokens", JsonPrimitive(maxTokens))
             put("stream", JsonPrimitive(false))
@@ -239,11 +270,18 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         }
     }
 
-    private companion object {
-        const val API_URL = "https://index-translate.bilibili.com/v1/chat/completions"
-        const val MODEL = "Index-Translate-35B-A3B"
-        const val CHUNK_SIZE = 25
-        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
-        val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+    companion object {
+        private const val API_URL = "https://index-translate.bilibili.com/v1/chat/completions"
+        private const val MODEL = "Index-Translate-35B-A3B"
+        private const val CHUNK_SIZE = 25
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+
+        /** 可选模型列表，UI 层可直接引用。 */
+        val AVAILABLE_MODELS: List<Pair<String, String>> = listOf(
+            "Index-Translate-35B-A3B" to "35B（旗舰）",
+            "Index-Translate-9B" to "9B（均衡）",
+            "Index-Translate-2B" to "2B（轻量）",
+        )
     }
 }

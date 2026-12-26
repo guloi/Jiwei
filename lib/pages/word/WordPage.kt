@@ -35,9 +35,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -80,10 +82,12 @@ import com.kus.jiwei.main.LocalAppContainer
 import com.kus.jiwei.model.AiAnswerMode
 import com.kus.jiwei.model.DiagramSpec
 import com.kus.jiwei.model.ExplanationMode
+import com.kus.jiwei.network.BilibiliTranslator
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.ExplanationModeSelector
 import com.kus.jiwei.ui.components.FunctionDiagram
 import com.kus.jiwei.ui.components.MotionVisibility
+import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.theme.LocalAppSettings
 import com.kus.jiwei.ui.theme.bouncySizeSpring
 
@@ -128,6 +132,9 @@ fun WordPage(
     var dictationRevealed by rememberSaveable(type, fileName, wordIndex) { mutableStateOf(false) }
     var dictationInput by rememberSaveable(type, fileName, wordIndex) { mutableStateOf("") }
     var dictationResult by rememberSaveable(type, fileName, wordIndex) { mutableIntStateOf(0) }
+    var showTranslatorPromptEditor by rememberSaveable(type, fileName, wordIndex) {
+        mutableStateOf(false)
+    }
 
     LaunchedEffect(settings.ai.baseUrl, settings.ai.apiKey) {
         viewModel.refreshBalance(force = false)
@@ -286,6 +293,7 @@ fun WordPage(
                             speaking = state.speaking,
                             onSpeak = viewModel::speak,
                             onStartDictation = if (!dictationActive) ::startDictation else null,
+                            onRetranslateMeaningWord = viewModel::retranslateMeaningWord,
                         )
                     }
 
@@ -321,12 +329,20 @@ fun WordPage(
                     WordSection(
                         title = "释义",
                         trailing = {
-                            if (!word.meaning.isNullOrBlank()) {
-                                TextButton(
-                                    onClick = viewModel::translateMeaning,
-                                    enabled = !state.translatingMeaning,
-                                ) {
-                                    Text(if (state.translatingMeaning) "翻译中…" else "翻译")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                TextButton(onClick = { showTranslatorPromptEditor = true }) {
+                                    Text("提示词")
+                                }
+                                if (!word.meaning.isNullOrBlank()) {
+                                    TextButton(
+                                        onClick = viewModel::translateMeaning,
+                                        enabled = !state.translatingMeaning,
+                                    ) {
+                                        Text(if (state.translatingMeaning) "翻译中…" else "翻译")
+                                    }
                                 }
                             }
                         },
@@ -593,9 +609,83 @@ fun WordPage(
                         }
                     }
                 }
+
+                if (showTranslatorPromptEditor) {
+                    TranslatorPromptDialog(
+                        model = settings.translator.model,
+                        useCustomPrompt = settings.translator.useCustomPrompt,
+                        customPrompt = settings.translator.customPrompt,
+                        onModelSelect = viewModel::setTranslatorModel,
+                        onUseCustomPromptChange = viewModel::setTranslatorPromptEnabled,
+                        onCustomPromptChange = viewModel::setTranslatorPrompt,
+                        onDismiss = { showTranslatorPromptEditor = false },
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun TranslatorPromptDialog(
+    model: String,
+    useCustomPrompt: Boolean,
+    customPrompt: String,
+    onModelSelect: (String) -> Unit,
+    onUseCustomPromptChange: (Boolean) -> Unit,
+    onCustomPromptChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("B 站翻译设置") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "模型",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BilibiliTranslator.AVAILABLE_MODELS.forEach { (id, label) ->
+                        FilterChip(
+                            selected = model == id,
+                            onClick = { onModelSelect(id) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                SettingSwitchRow(
+                    title = "使用自定义提示词",
+                    description = "开启后，下方内容会作为 system 消息发送给翻译模型，仅用于单词释义",
+                    checked = useCustomPrompt,
+                    onCheckedChange = onUseCustomPromptChange,
+                )
+                if (useCustomPrompt) {
+                    OutlinedTextField(
+                        value = customPrompt,
+                        onValueChange = onCustomPromptChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("自定义提示词") },
+                        supportingText = { Text("例如：术语对照、风格要求、免译词锁定") },
+                        minLines = 2,
+                        maxLines = 6,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("完成")
+            }
+        },
+    )
 }
 
 @Composable
@@ -855,6 +945,7 @@ private fun WordHero(
     speaking: Boolean,
     onSpeak: () -> Unit,
     onStartDictation: (() -> Unit)?,
+    onRetranslateMeaningWord: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -898,6 +989,27 @@ private fun WordHero(
                                 style = MaterialTheme.typography.displaySmall,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                if (onRetranslateMeaningWord != null) {
+                    IconButton(
+                        onClick = onRetranslateMeaningWord,
+                        enabled = !meaningWordLoading,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        if (meaningWordLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "重新翻译单词释义",
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }

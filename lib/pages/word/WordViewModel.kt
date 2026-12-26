@@ -155,6 +155,45 @@ class WordViewModel(
         }
     }
 
+    /**
+     * 用户主动触发的重新翻译：不走 AUTO_TRANSLATE 开关，
+     * 也不看 meaningWord 是否已有值。完成后仍然走待写入队列。
+     */
+    fun retranslateMeaningWord() {
+        val word = _uiState.value.word ?: return
+        if (_uiState.value.meaningWordLoading) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(meaningWordLoading = true, error = null) }
+            translator.translateWordMeaning(
+                word = word.word,
+                settings = settingsRepository.settings.value.translator,
+            ).onSuccess { raw ->
+                val translated = raw.trim()
+                if (translated.isNotEmpty()) {
+                    subjectRepository.enqueueMeaningWord(
+                        type = type,
+                        fileName = fileName,
+                        wordIndex = wordIndex,
+                        word = word.word,
+                        translation = translated,
+                    )
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(word = state.word?.copy(meaningWord = translated))
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }.onFailure { throwable ->
+                _uiState.update {
+                    it.copy(error = "重新翻译单词释义失败：${throwable.readableMessage()}")
+                }
+            }
+            _uiState.update { it.copy(meaningWordLoading = false) }
+        }
+    }
+
     fun translate() {
         if (_uiState.value.translating) return
         viewModelScope.launch {
@@ -306,6 +345,26 @@ class WordViewModel(
         }.getOrElse { throwable ->
             _uiState.update { it.copy(error = throwable.readableMessage()) }
             null
+        }
+    }
+
+    // ---- B 站翻译设置 ----
+
+    fun setTranslatorModel(model: String) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(model = model))
+        }
+    }
+
+    fun setTranslatorPrompt(text: String) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(customPrompt = text))
+        }
+    }
+
+    fun setTranslatorPromptEnabled(enabled: Boolean) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(useCustomPrompt = enabled))
         }
     }
 }
