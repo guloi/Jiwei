@@ -9,6 +9,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -83,12 +89,17 @@ import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.components.SettingsCard
 import com.kus.jiwei.ui.components.MotionVisibility
 import com.kus.jiwei.ui.components.ExplanationModeSelector
+import com.kus.jiwei.ui.components.bouncyPress
+import com.kus.jiwei.ui.components.rememberHapticClick
 import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
 @Composable
 fun SettingsPage(
     onBack: () -> Unit,
+    onOpenAppearance: () -> Unit,
+    showBack: Boolean = true,
+    nestedInMain: Boolean = false,
 ) {
     val container = LocalAppContainer.current
     val viewModel: SettingsViewModel = viewModel(
@@ -126,6 +137,11 @@ fun SettingsPage(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (nestedInMain) {
+            WindowInsets(0, 0, 0, 0)
+        } else {
+            ScaffoldDefaults.contentWindowInsets
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -135,11 +151,13 @@ fun SettingsPage(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
-                        )
+                    if (showBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "返回",
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -169,98 +187,7 @@ fun SettingsPage(
                             },
                         )
                         Spacer(Modifier.height(14.dp))
-                        val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        val dynamicActive = settings.appearance.dynamicColor && dynamicSupported
-                        SettingSwitchRow(
-                            title = "莫奈动态取色",
-                            description = if (dynamicSupported) {
-                                "使用壁纸颜色；颜色标准与预设会自动收起"
-                            } else {
-                                "需要 Android 12 及以上"
-                            },
-                            checked = dynamicActive,
-                            enabled = dynamicSupported,
-                            onCheckedChange = { checked ->
-                                viewModel.update {
-                                    it.copy(
-                                        appearance = it.appearance.copy(dynamicColor = checked),
-                                    )
-                                }
-                            },
-                        )
-                        MotionVisibility(visible = !dynamicActive) {
-                            Column(
-                                modifier = Modifier.padding(top = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                ColorSpecSelector(
-                                    current = settings.appearance.colorSpec,
-                                    onSelect = { spec ->
-                                        viewModel.update {
-                                            it.copy(
-                                                appearance = it.appearance.copy(colorSpec = spec),
-                                            )
-                                        }
-                                    },
-                                )
-                                Text(
-                                    text = "色彩风格",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    ColorStyle.entries.forEach { style ->
-                                        FilterChip(
-                                            selected = settings.appearance.colorStyle == style,
-                                            onClick = {
-                                                viewModel.update {
-                                                    it.copy(
-                                                        appearance = it.appearance.copy(
-                                                            colorStyle = style,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                            label = { Text(style.label) },
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "强调色预设",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                AccentChips(
-                                    current = settings.appearance.accent,
-                                    customAccent = settings.appearance.customAccent,
-                                    onSelect = { preset ->
-                                        viewModel.update {
-                                            it.copy(
-                                                appearance = it.appearance.copy(accent = preset),
-                                            )
-                                        }
-                                    },
-                                )
-                                if (settings.appearance.accent == AccentPreset.CUSTOM) {
-                                    CustomAccentEditor(
-                                        colorValue = settings.appearance.customAccent,
-                                        onChange = { color ->
-                                            viewModel.update {
-                                                it.copy(
-                                                    appearance = it.appearance.copy(
-                                                        accent = AccentPreset.CUSTOM,
-                                                        customAccent = color,
-                                                    ),
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        AppearanceEntryRow(onClick = onOpenAppearance)
                     }
                 }
             }
@@ -544,6 +471,47 @@ private fun SettingsSection(
             modifier = Modifier.padding(start = 4.dp),
         )
         SettingsCard(content = content)
+    }
+}
+
+@Composable
+private fun AppearanceEntryRow(onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val click = rememberHapticClick(onClick)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = click,
+            )
+            .bouncyPress(interaction)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Palette,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "外观设置",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = "配色、底栏样式与动画",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

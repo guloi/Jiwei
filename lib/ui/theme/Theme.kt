@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.model.AccentPreset
 import com.kus.jiwei.model.AppSettings
 import com.kus.jiwei.model.ThemeMode
@@ -69,7 +68,11 @@ fun JiweiTheme(
     ) {
         CompositionLocalProvider(
             LocalAppSettings provides settings,
-            LocalMotionEnabled provides settings.featureEnabled(FeatureFlag.MOTION),
+            LocalMotionConfig provides MotionConfig(
+                bouncePercent = settings.appearance.bouncePercent,
+                pressPercent = settings.appearance.pressPercent,
+                switchBouncePercent = settings.appearance.switchBouncePercent,
+            ),
         ) {
             content()
         }

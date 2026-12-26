@@ -17,10 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.kus.jiwei.ui.theme.JiweiMotion
-import com.kus.jiwei.ui.theme.LocalMotionEnabled
+import com.kus.jiwei.ui.theme.LocalMotionConfig
+import com.kus.jiwei.ui.theme.bouncySizeSpring
 
 @Composable
 fun SettingSwitchRow(
@@ -31,6 +32,11 @@ fun SettingSwitchRow(
     enabled: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val pop = rememberBouncePop(
+        key = checked,
+        amount = LocalMotionConfig.current.switchBounceScale,
+        scaleWithBounce = false,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -43,6 +49,10 @@ fun SettingSwitchRow(
                 onValueChange = onCheckedChange,
             )
             .bouncyPress(interactionSource)
+            .graphicsLayer {
+                scaleX = pop
+                scaleY = pop
+            }
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -75,15 +85,10 @@ fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val motion = LocalMotionEnabled.current
-    val baseModifier = modifier.fillMaxWidth()
-    val animatedModifier = if (motion) {
-        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
-    } else {
-        baseModifier
-    }
     androidx.compose.material3.Surface(
-        modifier = animatedModifier,
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = bouncySizeSpring()),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

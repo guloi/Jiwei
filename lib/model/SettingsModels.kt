@@ -15,6 +15,15 @@ data class AppearanceSettings(
     val accent: AccentPreset = AccentPreset.LIME,
     val customAccent: Long = 0xFF5E7D17,
     val dynamicColor: Boolean = false,
+    val bouncePercent: Int = 18,
+    val pressPercent: Int = 5,
+    val switchBouncePercent: Int = 10,
+    val bottomBarMd3: Boolean = true,
+    val floatingBottomBar: Boolean = false,
+    val bottomBarLabels: Boolean = true,
+    val homeGradient: Boolean = false,
+    val tabAnimation: Boolean = true,
+    val pageTransition: Boolean = true,
 )
 
 @Serializable

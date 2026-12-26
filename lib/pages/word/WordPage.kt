@@ -79,9 +79,8 @@ import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.ExplanationModeSelector
 import com.kus.jiwei.ui.components.FunctionDiagram
 import com.kus.jiwei.ui.components.MotionVisibility
-import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
-import com.kus.jiwei.ui.theme.LocalMotionEnabled
+import com.kus.jiwei.ui.theme.bouncySizeSpring
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -788,15 +787,10 @@ private fun WordHero(
     onSpeak: () -> Unit,
     onStartDictation: (() -> Unit)?,
 ) {
-    val motion = LocalMotionEnabled.current
-    val baseModifier = Modifier.fillMaxWidth()
-    val heroModifier = if (motion) {
-        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
-    } else {
-        baseModifier
-    }
     Surface(
-        modifier = heroModifier,
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = bouncySizeSpring()),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -853,15 +847,10 @@ private fun WordSection(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val motion = LocalMotionEnabled.current
-    val baseModifier = Modifier.fillMaxWidth()
-    val sectionModifier = if (motion) {
-        baseModifier.animateContentSize(animationSpec = JiweiMotion.SizeSpring)
-    } else {
-        baseModifier
-    }
     Surface(
-        modifier = sectionModifier,
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = bouncySizeSpring()),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

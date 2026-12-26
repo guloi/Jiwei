@@ -18,16 +18,17 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kus.jiwei.pages.deck.DeckPage
-import com.kus.jiwei.pages.home.HomePage
+import com.kus.jiwei.pages.settings.AppearancePage
 import com.kus.jiwei.pages.settings.SettingsPage
 import com.kus.jiwei.pages.subject.SubjectPage
 import com.kus.jiwei.pages.word.WordPage
 import com.kus.jiwei.ui.theme.JiweiMotion
-import com.kus.jiwei.ui.theme.LocalMotionEnabled
+import com.kus.jiwei.ui.theme.LocalAppSettings
 
 private object JiweiRoutes {
-    const val HOME = "home"
+    const val MAIN = "main"
     const val SETTINGS = "settings"
+    const val APPEARANCE = "appearance"
 
     fun subject(type: String): String = "subject/${Uri.encode(type)}"
     fun deck(type: String, fileName: String): String =
@@ -39,14 +40,14 @@ private object JiweiRoutes {
 @Composable
 fun JiweiNavHost() {
     val navController = rememberNavController()
-    val motion = LocalMotionEnabled.current
+    val pageTransition = LocalAppSettings.current.appearance.pageTransition
 
     NavHost(
         navController = navController,
-        startDestination = JiweiRoutes.HOME,
+        startDestination = JiweiRoutes.MAIN,
         modifier = Modifier.fillMaxSize(),
         enterTransition = {
-            if (!motion) {
+            if (!pageTransition) {
                 EnterTransition.None
             } else {
                 fadeIn(tween(JiweiMotion.FastDurationMs)) +
@@ -59,7 +60,7 @@ fun JiweiNavHost() {
             }
         },
         exitTransition = {
-            if (!motion) {
+            if (!pageTransition) {
                 ExitTransition.None
             } else {
                 fadeOut(tween(JiweiMotion.FastDurationMs)) +
@@ -72,7 +73,7 @@ fun JiweiNavHost() {
             }
         },
         popEnterTransition = {
-            if (!motion) {
+            if (!pageTransition) {
                 EnterTransition.None
             } else {
                 fadeIn(tween(JiweiMotion.FastDurationMs)) +
@@ -85,7 +86,7 @@ fun JiweiNavHost() {
             }
         },
         popExitTransition = {
-            if (!motion) {
+            if (!pageTransition) {
                 ExitTransition.None
             } else {
                 fadeOut(tween(JiweiMotion.FastDurationMs)) +
@@ -98,11 +99,13 @@ fun JiweiNavHost() {
             }
         },
     ) {
-        composable(JiweiRoutes.HOME) {
-            HomePage(
-                onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
+        composable(JiweiRoutes.MAIN) {
+            MainScreen(
                 onOpenSubject = { type ->
                     navController.navigate(JiweiRoutes.subject(type))
+                },
+                onOpenAppearance = {
+                    navController.navigate(JiweiRoutes.APPEARANCE)
                 },
             )
         }
@@ -110,7 +113,12 @@ fun JiweiNavHost() {
         composable(JiweiRoutes.SETTINGS) {
             SettingsPage(
                 onBack = { navController.popBackStack() },
+                onOpenAppearance = { navController.navigate(JiweiRoutes.APPEARANCE) },
             )
+        }
+
+        composable(JiweiRoutes.APPEARANCE) {
+            AppearancePage(onBack = { navController.popBackStack() })
         }
 
         composable(
@@ -145,8 +153,8 @@ fun JiweiNavHost() {
                 },
                 onDeleted = { subjectEmpty ->
                     if (subjectEmpty) {
-                        navController.navigate(JiweiRoutes.HOME) {
-                            popUpTo(JiweiRoutes.HOME) { inclusive = false }
+                        navController.navigate(JiweiRoutes.MAIN) {
+                            popUpTo(JiweiRoutes.MAIN) { inclusive = false }
                             launchSingleTop = true
                         }
                     } else {
