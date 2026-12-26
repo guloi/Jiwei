@@ -20,7 +20,11 @@ import java.util.Locale
 
 /**
  * B 站 Index-Translate 免费公共翻译 API（OpenAI Chat Completions 兼容）。
- * 不需要 API Key；批量词条会被包成 JSON，让模型在保留 key 的前提下翻译 value。
+ *
+ * 速度策略：
+ * - 单词释义和 AI 解释走 SSE 流式（stream=true），边收边显示，首字几百毫秒；
+ * - 批量补全 `meaning` 需要完整 JSON 结构，保持非流式；
+ * - max_tokens 按任务下调：短释义 256、单句翻译 512、AI 解释 1024、批量 1024。
  */
 class BilibiliTranslator(private val client: OkHttpClient) {
 
@@ -43,7 +47,7 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             val batchPrompt = buildBatchPrompt(sourceJson, target)
             val batchContent = complete(
                 prompt = batchPrompt,
-                maxTokens = 2048,
+                maxTokens = BATCH_MAX_TOKENS,
                 model = settings.model,
             ).getOrThrow()
             val batch = parseBatch(batchContent, chunk.size)
@@ -55,7 +59,7 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             chunk.filter { it !in output }.forEach { word ->
                 val translated = complete(
                     prompt = buildSinglePrompt(word, target),
-                    maxTokens = 512,
+                    maxTokens = SINGLE_MAX_TOKENS,
                     model = settings.model,
                 ).getOrNull()
                     ?.trim()
@@ -80,18 +84,19 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         val target = targetLanguageName(settings.targetLanguage)
         complete(
             prompt = buildSinglePrompt(content, target),
-            maxTokens = 2048,
+            maxTokens = SINGLE_MAX_TOKENS,
             model = settings.model,
         ).getOrThrow().trim()
     }
 
     /**
-     * 生成单词旁边的短释义。这里不是逐字翻译，而是利用 B 站翻译模型的
-     * 指令跟随能力，让它给出常用词义和词性。
+     * 生成单词旁边的短释义。走流式，[onDelta] 会在每收到一段增量时回调，
+     * 调用方可以边收边更新 UI。最终返回拼接好的完整文本。
      */
     suspend fun translateWordMeaning(
         word: String,
         settings: TranslatorSettings,
+        onDelta: (String) -> Unit = {},
     ): Result<String> = runCatching {
         val content = word.trim()
         if (content.isEmpty()) error("没有可翻译的单词")
@@ -106,34 +111,36 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         val systemPrompt = settings.customPrompt
             .trim()
             .takeIf { settings.useCustomPrompt && it.isNotEmpty() }
-        complete(
+        completeStream(
             prompt = prompt,
-            maxTokens = 768,
+            maxTokens = MEANING_MAX_TOKENS,
             model = settings.model,
             systemPrompt = systemPrompt,
+            onDelta = onDelta,
         ).getOrThrow().trim()
     }
 
     /**
-     * 用 B 站免费模型生成一份纯文本 AI 解释。
-     * 与 [translateWordMeaning] 不同：输出是段落式学习解释，不追求词典式短格式。
-     * 不生成 DiagramSpec，diagram 由调用方决定是否保留。
+     * 用 B 站免费模型生成纯文本 AI 解释。走流式。
+     * 不生成 DiagramSpec。
      */
     suspend fun explainWord(
         word: String,
         meaning: String?,
         settings: TranslatorSettings,
+        onDelta: (String) -> Unit = {},
     ): Result<String> = runCatching {
         val safeWord = word.trim()
         if (safeWord.isEmpty()) error("找不到单词")
         val target = targetLanguageName(settings.targetLanguage)
         val systemPrompt = buildExplainSystemPrompt(target, settings)
         val userPrompt = buildExplainUserPrompt(safeWord, meaning, target)
-        complete(
+        completeStream(
             prompt = userPrompt,
-            maxTokens = 2048,
+            maxTokens = EXPLAIN_MAX_TOKENS,
             model = settings.model,
             systemPrompt = systemPrompt,
+            onDelta = onDelta,
         ).getOrThrow().trim()
     }
 
@@ -174,42 +181,21 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         append("给出解释。")
     }
 
+    /** 非流式调用，用于需要完整结构的批量翻译。 */
     private suspend fun complete(
         prompt: String,
         maxTokens: Int,
         model: String = MODEL,
         systemPrompt: String? = null,
     ): Result<String> = runCatching {
-        val messages = buildJsonArray {
-            if (!systemPrompt.isNullOrBlank()) {
-                add(buildJsonObject {
-                    put("role", JsonPrimitive("system"))
-                    put("content", JsonPrimitive(systemPrompt))
-                })
-            }
-            add(buildJsonObject {
-                put("role", JsonPrimitive("user"))
-                put("content", JsonPrimitive(prompt))
-            })
-        }
-        val payload = buildJsonObject {
-            put("model", JsonPrimitive(model))
-            put("messages", messages)
-            put("temperature", JsonPrimitive(0.0))
-            put("max_tokens", JsonPrimitive(maxTokens))
-            put("stream", JsonPrimitive(false))
-            put("chat_template_kwargs", buildJsonObject {
-                put("enable_thinking", JsonPrimitive(false))
-            })
-        }.toString()
-
-        val request = Request.Builder()
-            .url(API_URL)
-            .header("Content-Type", "application/json")
-            .header("User-Agent", "Index-Translate-Client/1.0")
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-            .build()
-
+        val payload = buildPayload(
+            prompt = prompt,
+            maxTokens = maxTokens,
+            model = model,
+            systemPrompt = systemPrompt,
+            stream = false,
+        )
+        val request = buildRequest(payload)
         withContext(Dispatchers.IO) {
             client.newCall(request).execute().use { response ->
                 val bodyText = response.body?.string().orEmpty()
@@ -235,6 +221,107 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             }
         }
     }
+
+    /**
+     * SSE 流式调用。逐行读取 `data:` 载荷，解析 `choices[0].delta.content`，
+     * 每次收到非空增量就回调 [onDelta]。`[DONE]` 或连接关闭时结束。
+     *
+     * 由于请求里 `enable_thinking=false`，正常情况下不会出现 `<think>` 块，
+     * 这里不做逐块的 think 过滤，只累加增量。若服务端忽略该参数返回了 think 块，
+     * 最终文本会保留原样——与网页版行为一致。
+     */
+    private suspend fun completeStream(
+        prompt: String,
+        maxTokens: Int,
+        model: String = MODEL,
+        systemPrompt: String? = null,
+        onDelta: (String) -> Unit = {},
+    ): Result<String> = runCatching {
+        val payload = buildPayload(
+            prompt = prompt,
+            maxTokens = maxTokens,
+            model = model,
+            systemPrompt = systemPrompt,
+            stream = true,
+        )
+        val request = buildRequest(payload)
+        withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val bodyText = response.body?.string().orEmpty()
+                    error(httpErrorMessage(response.code, bodyText))
+                }
+                val source = response.body?.source() ?: error("B 站翻译返回了空响应")
+                val result = StringBuilder()
+                while (true) {
+                    val line = source.readUtf8Line() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val data = line.removePrefix("data:").trim()
+                    if (data.isEmpty()) continue
+                    if (data == "[DONE]") break
+                    val delta = extractDelta(data) ?: continue
+                    if (delta.isNotEmpty()) {
+                        result.append(delta)
+                        onDelta(delta)
+                    }
+                }
+                if (result.isEmpty()) error("B 站翻译返回了空内容")
+                result.toString().trim()
+            }
+        }
+    }
+
+    private fun extractDelta(payload: String): String? = runCatching {
+        Json.parseToJsonElement(payload)
+            .jsonObject["choices"]
+            ?.jsonArray
+            ?.firstOrNull()
+            ?.jsonObject
+            ?.get("delta")
+            ?.jsonObject
+            ?.get("content")
+            ?.jsonPrimitive
+            ?.contentOrNull
+    }.getOrNull()
+
+    private fun buildPayload(
+        prompt: String,
+        maxTokens: Int,
+        model: String,
+        systemPrompt: String?,
+        stream: Boolean,
+    ): String {
+        val messages = buildJsonArray {
+            if (!systemPrompt.isNullOrBlank()) {
+                add(buildJsonObject {
+                    put("role", JsonPrimitive("system"))
+                    put("content", JsonPrimitive(systemPrompt))
+                })
+            }
+            add(buildJsonObject {
+                put("role", JsonPrimitive("user"))
+                put("content", JsonPrimitive(prompt))
+            })
+        }
+        return buildJsonObject {
+            put("model", JsonPrimitive(model))
+            put("messages", messages)
+            put("temperature", JsonPrimitive(0.0))
+            put("max_tokens", JsonPrimitive(maxTokens))
+            put("stream", JsonPrimitive(stream))
+            put("chat_template_kwargs", buildJsonObject {
+                put("enable_thinking", JsonPrimitive(false))
+            })
+        }.toString()
+    }
+
+    private fun buildRequest(payload: String): Request = Request.Builder()
+        .url(API_URL)
+        .header("Content-Type", "application/json")
+        .header("Accept", "text/event-stream")
+        .header("User-Agent", "Index-Translate-Client/1.0")
+        .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+        .build()
 
     private fun buildBatchPrompt(sourceJson: String, target: String): String =
         """
@@ -330,11 +417,19 @@ class BilibiliTranslator(private val client: OkHttpClient) {
     companion object {
         private const val API_URL = "https://index-translate.bilibili.com/v1/chat/completions"
         private const val MODEL = "Index-Translate-35B-A3B"
-        private const val CHUNK_SIZE = 25
+
+        /** 批量补全 meaning 时每批发多少个词。降低单批数量，单次请求更快返回。 */
+        private const val CHUNK_SIZE = 10
+
+        /** 各任务 max_tokens 上限。短释义 256 已远超需要，避免模型多写。 */
+        private const val MEANING_MAX_TOKENS = 256
+        private const val SINGLE_MAX_TOKENS = 512
+        private const val EXPLAIN_MAX_TOKENS = 1024
+        private const val BATCH_MAX_TOKENS = 1024
+
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val FENCE = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
 
-        /** 可选模型列表，UI 层可直接引用。 */
         val AVAILABLE_MODELS: List<Pair<String, String>> = listOf(
             "Index-Translate-35B-A3B" to "35B（旗舰）",
             "Index-Translate-9B" to "9B（均衡）",

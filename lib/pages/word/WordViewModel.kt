@@ -40,6 +40,10 @@ data class WordUiState(
     val meaningWordLoading: Boolean = false,
     val translatingMeaning: Boolean = false,
     val meaningTranslation: String? = null,
+    /** 短释义流式过程中的临时文本，结束后清空并回退到 word.meaningWord。 */
+    val meaningWordStreaming: String? = null,
+    /** B 站翻译模式 AI 解释流式过程中的临时文本，结束后清空。 */
+    val explanationStreaming: String? = null,
 )
 
 class WordViewModel(
@@ -119,47 +123,42 @@ class WordViewModel(
         if (!word.meaningWord.isNullOrBlank()) return
         if (_uiState.value.meaningWordLoading) return
         if (!settingsRepository.settings.value.featureEnabled(FeatureFlag.AUTO_TRANSLATE)) return
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(meaningWordLoading = true) }
-            translator.translateWordMeaning(
-                word = word.word,
-                settings = settingsRepository.settings.value.translator,
-            ).onSuccess { raw ->
-                val translated = raw.trim()
-                if (translated.isNotEmpty()) {
-                    subjectRepository.enqueueMeaningWord(
-                        type = type,
-                        fileName = fileName,
-                        wordIndex = wordIndex,
-                        word = word.word,
-                        translation = translated,
-                    )
-                    _uiState.update { state ->
-                        if (state.word?.word == word.word) {
-                            state.copy(word = state.word?.copy(meaningWord = translated))
-                        } else {
-                            state
-                        }
-                    }
-                }
-            }.onFailure { throwable ->
-                _uiState.update {
-                    it.copy(error = "自动翻译单词释义失败：${throwable.readableMessage()}")
-                }
-            }
-            _uiState.update { it.copy(meaningWordLoading = false) }
-        }
+        launchMeaningWordTask(word, "自动翻译单词释义失败")
     }
 
+    /**
+     * 用户主动触发的重新翻译：不受 AUTO_TRANSLATE 开关限制，也不看 meaningWord 是否已有值。
+     */
     fun retranslateMeaningWord() {
         val word = _uiState.value.word ?: return
         if (_uiState.value.meaningWordLoading) return
+        launchMeaningWordTask(word, "重新翻译单词释义失败")
+    }
+
+    private fun launchMeaningWordTask(word: WordEntry, failPrefix: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(meaningWordLoading = true, error = null) }
+            _uiState.update {
+                it.copy(
+                    meaningWordLoading = true,
+                    meaningWordStreaming = "",
+                    error = null,
+                )
+            }
+            val builder = StringBuilder()
             translator.translateWordMeaning(
                 word = word.word,
                 settings = settingsRepository.settings.value.translator,
+                onDelta = { delta ->
+                    builder.append(delta)
+                    val snapshot = builder.toString()
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(meaningWordStreaming = snapshot)
+                        } else {
+                            state
+                        }
+                    }
+                },
             ).onSuccess { raw ->
                 val translated = raw.trim()
                 if (translated.isNotEmpty()) {
@@ -172,18 +171,31 @@ class WordViewModel(
                     )
                     _uiState.update { state ->
                         if (state.word?.word == word.word) {
-                            state.copy(word = state.word?.copy(meaningWord = translated))
+                            state.copy(
+                                word = state.word?.copy(meaningWord = translated),
+                                meaningWordStreaming = null,
+                            )
                         } else {
                             state
                         }
                     }
+                } else {
+                    _uiState.update { it.copy(meaningWordStreaming = null) }
                 }
             }.onFailure { throwable ->
                 _uiState.update {
-                    it.copy(error = "重新翻译单词释义失败：${throwable.readableMessage()}")
+                    it.copy(
+                        error = "$failPrefix：${throwable.readableMessage()}",
+                        meaningWordStreaming = null,
+                    )
                 }
             }
-            _uiState.update { it.copy(meaningWordLoading = false) }
+            _uiState.update {
+                it.copy(
+                    meaningWordLoading = false,
+                    meaningWordStreaming = null,
+                )
+            }
         }
     }
 
@@ -227,14 +239,6 @@ class WordViewModel(
         }
     }
 
-    /**
-     * 根据 explainSource 分派：
-     * - API 模式：原有的 aiClient.explain，支持 DiagramSpec；
-     * - B 站翻译模式：BilibiliTranslator.explainWord，纯文本解释，不生成函数图。
-     *
-     * 两种模式写入都走 setAiExplanation；B 站翻译模式传入 diagram = null 会清空
-     * 之前可能由 API 生成的函数图，保证文本与图表匹配。
-     */
     fun explain() {
         if (_uiState.value.explaining) return
         val word = _uiState.value.word
@@ -290,11 +294,29 @@ class WordViewModel(
     private fun explainWithBilibili(word: WordEntry) {
         val settings = settingsRepository.settings.value
         viewModelScope.launch {
-            _uiState.update { it.copy(explaining = true, error = null) }
+            _uiState.update {
+                it.copy(
+                    explaining = true,
+                    explanationStreaming = "",
+                    error = null,
+                )
+            }
+            val builder = StringBuilder()
             translator.explainWord(
                 word = word.word,
                 meaning = word.meaning,
                 settings = settings.translator,
+                onDelta = { delta ->
+                    builder.append(delta)
+                    val snapshot = builder.toString()
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(explanationStreaming = snapshot)
+                        } else {
+                            state
+                        }
+                    }
+                },
             ).onSuccess { text ->
                 val saved = subjectRepository.setAiExplanation(
                     type = type,
@@ -303,15 +325,26 @@ class WordViewModel(
                     text = text,
                     diagram = null,
                 )
+                _uiState.update { it.copy(explanationStreaming = null) }
                 if (!saved) {
                     _uiState.update { it.copy(error = "AI 解释写入失败") }
                 } else {
                     refreshCurrentWord()
                 }
             }.onFailure { throwable ->
-                _uiState.update { it.copy(error = throwable.readableMessage()) }
+                _uiState.update {
+                    it.copy(
+                        explanationStreaming = null,
+                        error = throwable.readableMessage(),
+                    )
+                }
             }
-            _uiState.update { it.copy(explaining = false) }
+            _uiState.update {
+                it.copy(
+                    explaining = false,
+                    explanationStreaming = null,
+                )
+            }
         }
     }
 

@@ -232,7 +232,10 @@ fun WordPage(
                 val aiReady = settings.ai.apiKey.isNotBlank() &&
                     settings.ai.baseUrl.isNotBlank() &&
                     settings.ai.model.isNotBlank()
-                val explanation = word.aiExplanation
+                val savedExplanation = word.aiExplanation
+                val explanationDisplay = state.explanationStreaming
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: savedExplanation
                 val diagram = remember(word.aiDiagram) {
                     word.aiDiagram?.takeIf { it.isNotBlank() }?.let { raw ->
                         runCatching {
@@ -240,11 +243,18 @@ fun WordPage(
                         }.getOrNull()
                     }
                 }
-                val hasAiContent = !explanation.isNullOrBlank() || diagram != null
+                val hasAiContent = !explanationDisplay.isNullOrBlank() || diagram != null
                 val answerMode = settings.ai.answerMode
                 val customPromptReady = settings.ai.explanationMode != ExplanationMode.CUSTOM ||
                     settings.ai.customPrompt.isNotBlank()
                 val hideDetails = dictationActive && !dictationRevealed
+
+                // 短释义在流式生成期间优先显示 streaming 文本，否则回退到已保存值
+                val meaningWordDisplay = state.meaningWordStreaming
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: word.meaningWord
+                val meaningWordLoadingDisplay = state.meaningWordLoading &&
+                    meaningWordDisplay.isNullOrBlank()
 
                 fun startDictation() {
                     dictationActive = true
@@ -293,8 +303,8 @@ fun WordPage(
                         WordHero(
                             word = word.word,
                             phonetic = word.phonetic,
-                            meaningWord = word.meaningWord,
-                            meaningWordLoading = state.meaningWordLoading,
+                            meaningWord = meaningWordDisplay,
+                            meaningWordLoading = meaningWordLoadingDisplay,
                             speaking = state.speaking,
                             onSpeak = viewModel::speak,
                             onStartDictation = if (!dictationActive) ::startDictation else null,
@@ -541,16 +551,16 @@ fun WordPage(
 
                                 MotionVisibility(visible = hasAiContent) {
                                     Column {
-                                        if (!explanation.isNullOrBlank()) {
+                                        if (!explanationDisplay.isNullOrBlank()) {
                                             SelectionContainer {
                                                 Text(
-                                                    text = explanation,
+                                                    text = explanationDisplay,
                                                     style = MaterialTheme.typography.bodyLarge,
                                                 )
                                             }
                                         }
                                         if (diagram != null) {
-                                            if (!explanation.isNullOrBlank()) {
+                                            if (!explanationDisplay.isNullOrBlank()) {
                                                 Spacer(Modifier.height(16.dp))
                                             }
                                             FunctionDiagram(spec = diagram)
