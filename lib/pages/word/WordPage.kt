@@ -332,12 +332,13 @@ fun WordPage(
                         },
                     ) {
                         val meaning = word.meaning
+                        val translatedMeaning = state.meaningTranslation
                         if (!meaning.isNullOrBlank()) {
                             Text(
                                 text = meaning,
                                 style = MaterialTheme.typography.bodyLarge,
                             )
-                            if (!state.meaningTranslation.isNullOrBlank()) {
+                            if (!translatedMeaning.isNullOrBlank()) {
                                 Spacer(Modifier.height(12.dp))
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
@@ -356,7 +357,7 @@ fun WordPage(
                                                 .copy(alpha = 0.75f),
                                         )
                                         Text(
-                                            text = state.meaningTranslation,
+                                            text = translatedMeaning,
                                             style = MaterialTheme.typography.bodyLarge,
                                         )
                                     }
