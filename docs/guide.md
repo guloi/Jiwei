@@ -17,6 +17,10 @@
    下载的文件最大 20MB。
 3. 应用会把它放进 `data/subjects/english/`。
 4. 如果同名文件已经存在，新文件会自动追加 `-2`、`-3` 这样的后缀。
+``` 可供导入的示例(内容由ai生成 来源于网络)
+https://docs-jiwei.kusilk.de5.net/words/3800/english-3800-jiwei.json
+```
+
 
 应用只支持英语词集。`type` 可以省略，省略时按 `english` 处理；其他类型会报错。
 首页显示英语词集，点进去后每个 JSON 是一份词集。
