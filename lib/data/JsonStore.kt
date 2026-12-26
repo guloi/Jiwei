@@ -19,8 +19,12 @@ class JsonStore(context: Context) {
     val settingsFile = File(dataDir, "settings/setting.json")
     val subjectsDir = File(dataDir, "subjects")
     val progressFile = File(dataDir, "progress/progress.json")
+    val bookmarksFile = File(dataDir, "bookmarks/bookmarks.json")
 
     fun subjectDir(type: String): File = File(subjectsDir, type)
+    fun indexDir(type: String): File = File(subjectDir(type), ".index")
+    fun indexFile(type: String, fileName: String): File =
+        File(indexDir(type), "$fileName.index.json")
 
     fun subjectTypes(): List<String> {
         val dirs = subjectsDir.listFiles() ?: return emptyList()

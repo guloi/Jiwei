@@ -3,6 +3,7 @@ package com.kus.jiwei.main
 import android.content.Context
 import com.kus.jiwei.audio.SpeechPlayer
 import com.kus.jiwei.data.AiBalanceRepository
+import com.kus.jiwei.data.BookmarkRepository
 import com.kus.jiwei.data.JsonStore
 import com.kus.jiwei.data.ProgressRepository
 import com.kus.jiwei.data.SettingsRepository
@@ -25,6 +26,7 @@ class AppContainer(context: Context) {
     val jsonStore = JsonStore(appContext)
     val settingsRepository = SettingsRepository(jsonStore, appScope)
     val progressRepository = ProgressRepository(jsonStore, appScope)
+    val bookmarkRepository = BookmarkRepository(jsonStore, appScope)
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)

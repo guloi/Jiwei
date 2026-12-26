@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -23,6 +24,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,8 +45,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +59,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.main.LocalAppContainer
 import com.kus.jiwei.model.WordEntry
@@ -71,6 +80,8 @@ fun DeckPage(
     onBack: () -> Unit,
     onOpenWord: (Int) -> Unit,
     onDeleted: (subjectEmpty: Boolean) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenBookmarks: () -> Unit,
 ) {
     val container = LocalAppContainer.current
     val viewModel: DeckViewModel = viewModel(
@@ -78,8 +89,8 @@ fun DeckPage(
             initializer {
                 DeckViewModel(
                     subjectRepository = container.subjectRepository,
-                    settingsRepository = container.settingsRepository,
                     progressRepository = container.progressRepository,
+                    bookmarkRepository = container.bookmarkRepository,
                     type = type,
                     fileName = fileName,
                 )
@@ -94,12 +105,8 @@ fun DeckPage(
     val deletedSubjectGone by viewModel.deletedSubjectGone.collectAsStateWithLifecycle()
     val settings = LocalAppSettings.current
     var showDeleteDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(state.loading, state.deck?.fileName) {
-        if (!state.loading && state.deck != null) {
-            viewModel.onDeckShown()
-        }
-    }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(deletedSubjectGone) {
         val subjectGone = deletedSubjectGone ?: return@LaunchedEffect
@@ -127,6 +134,18 @@ fun DeckPage(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "搜索单词",
+                        )
+                    }
+                    IconButton(onClick = onOpenBookmarks) {
+                        Icon(
+                            imageVector = Icons.Outlined.BookmarkBorder,
+                            contentDescription = "书签",
+                        )
+                    }
                     val enabled = state.deck != null && !deleting
                     IconButton(
                         onClick = { showDeleteDialog = true },
@@ -177,11 +196,34 @@ fun DeckPage(
             }
 
             else -> {
-                val words = deck.pack.words
-                val missingCount = words.count { it.meaning.isNullOrBlank() }
+                val total = deck.wordCount
+                val missingCount = deck.missingMeanings
                 val showMeaning = settings.featureEnabled(FeatureFlag.SHOW_MEANING)
-                val validResumeIndex = resumeIndex?.takeIf { it in words.indices }
+                val validResumeIndex = resumeIndex?.takeIf { it in 0 until total }
+                var lastWindowStart by remember { mutableIntStateOf(-1) }
+
+                LaunchedEffect(state.windowStart, state.words.size) {
+                    if (state.words.isEmpty()) return@LaunchedEffect
+                    val previous = lastWindowStart
+                    if (previous == -1) {
+                        lastWindowStart = state.windowStart
+                    } else if (previous != state.windowStart) {
+                        val movedBack = state.windowStart < previous
+                        lastWindowStart = state.windowStart
+                        listState.scrollToItem(
+                            if (movedBack) 1 + state.words.lastIndex else 1,
+                        )
+                    }
+                }
+                LaunchedEffect(listState, state.windowStart, state.words.size) {
+                    snapshotFlow {
+                        listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    }.distinctUntilChanged().collect { lastVisible ->
+                        if (lastVisible - 1 >= 77) viewModel.loadNextWindow()
+                    }
+                }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
@@ -196,27 +238,55 @@ fun DeckPage(
                     item {
                         DeckHeader(
                             title = deck.displayName,
-                            description = deck.pack.description,
-                            total = words.size,
-                            translated = words.size - missingCount,
+                            description = deck.description,
+                            total = total,
+                            translated = total - missingCount,
                             missingCount = missingCount,
                             translating = translating,
                             error = error,
                             onTranslate = viewModel::translateMissing,
                             resumeIndex = validResumeIndex,
                             onResume = onOpenWord,
+                            onLoadPrevious = if (state.windowStart > 0) {
+                                viewModel::loadPreviousWindow
+                            } else {
+                                null
+                            },
                         )
                     }
                     itemsIndexed(
-                        items = words,
-                        key = { index, _ -> index },
-                    ) { index, entry ->
+                        items = state.words,
+                        key = { index, _ -> state.windowStart + index },
+                    ) { localIndex, entry ->
+                        val globalIndex = state.windowStart + localIndex
                         WordRow(
-                            index = index,
+                            index = globalIndex,
                             entry = entry,
                             showMeaning = showMeaning,
-                            onClick = { onOpenWord(index) },
+                            onClick = { onOpenWord(globalIndex) },
                         )
+                    }
+                    if (state.loadingWindow) {
+                        item {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "正在加载下一批…",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -267,6 +337,7 @@ private fun DeckHeader(
     onTranslate: () -> Unit,
     resumeIndex: Int?,
     onResume: (Int) -> Unit,
+    onLoadPrevious: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -340,6 +411,13 @@ private fun DeckHeader(
                         Spacer(Modifier.width(8.dp))
                         Text("补全词义")
                     }
+                }
+            }
+
+            if (onLoadPrevious != null) {
+                Spacer(Modifier.height(4.dp))
+                TextButton(onClick = onLoadPrevious) {
+                    Text("加载上一批")
                 }
             }
 

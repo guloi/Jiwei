@@ -22,6 +22,7 @@ import com.kus.jiwei.pages.settings.AppearancePage
 import com.kus.jiwei.pages.settings.SettingsPage
 import com.kus.jiwei.pages.subject.SubjectPage
 import com.kus.jiwei.pages.word.WordPage
+import com.kus.jiwei.pages.word.WordSearchPage
 import com.kus.jiwei.ui.theme.JiweiMotion
 import com.kus.jiwei.ui.theme.LocalAppSettings
 
@@ -29,12 +30,18 @@ private object JiweiRoutes {
     const val MAIN = "main"
     const val SETTINGS = "settings"
     const val APPEARANCE = "appearance"
+    const val SEARCH_ROUTE = "search/{type}/{fileName}"
+    const val BOOKMARKS_ROUTE = "bookmarks/{type}/{fileName}"
 
     fun subject(type: String): String = "subject/${Uri.encode(type)}"
     fun deck(type: String, fileName: String): String =
         "deck/${Uri.encode(type)}/${Uri.encode(fileName)}"
     fun word(type: String, fileName: String, wordIndex: Int): String =
         "word/${Uri.encode(type)}/${Uri.encode(fileName)}/$wordIndex"
+    fun search(type: String, fileName: String): String =
+        "search/${Uri.encode(type)}/${Uri.encode(fileName)}"
+    fun bookmarks(type: String, fileName: String): String =
+        "bookmarks/${Uri.encode(type)}/${Uri.encode(fileName)}"
 }
 
 @Composable
@@ -122,6 +129,46 @@ fun JiweiNavHost() {
         }
 
         composable(
+            route = JiweiRoutes.SEARCH_ROUTE,
+            arguments = listOf(
+                navArgument("type") { type = NavType.StringType },
+                navArgument("fileName") { type = NavType.StringType },
+            ),
+        ) { entry ->
+            val type = entry.stringArg("type")
+            val fileName = entry.stringArg("fileName")
+            WordSearchPage(
+                type = type,
+                fileName = fileName,
+                initialBookmarkMode = false,
+                onBack = { navController.popBackStack() },
+                onOpenWord = { wordIndex ->
+                    navController.navigate(JiweiRoutes.word(type, fileName, wordIndex))
+                },
+            )
+        }
+
+        composable(
+            route = JiweiRoutes.BOOKMARKS_ROUTE,
+            arguments = listOf(
+                navArgument("type") { type = NavType.StringType },
+                navArgument("fileName") { type = NavType.StringType },
+            ),
+        ) { entry ->
+            val type = entry.stringArg("type")
+            val fileName = entry.stringArg("fileName")
+            WordSearchPage(
+                type = type,
+                fileName = fileName,
+                initialBookmarkMode = true,
+                onBack = { navController.popBackStack() },
+                onOpenWord = { wordIndex ->
+                    navController.navigate(JiweiRoutes.word(type, fileName, wordIndex))
+                },
+            )
+        }
+
+        composable(
             route = "subject/{type}",
             arguments = listOf(navArgument("type") { type = NavType.StringType }),
         ) { entry ->
@@ -161,6 +208,12 @@ fun JiweiNavHost() {
                         navController.popBackStack()
                     }
                 },
+                onOpenSearch = {
+                    navController.navigate(JiweiRoutes.search(type, fileName))
+                },
+                onOpenBookmarks = {
+                    navController.navigate(JiweiRoutes.bookmarks(type, fileName))
+                },
             )
         }
 
@@ -186,6 +239,9 @@ fun JiweiNavHost() {
                     }
                 },
                 onOpenSettings = { navController.navigate(JiweiRoutes.SETTINGS) },
+                onOpenSearch = {
+                    navController.navigate(JiweiRoutes.search(type, fileName))
+                },
             )
         }
     }

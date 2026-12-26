@@ -167,7 +167,7 @@ private fun DeckList(
                         style = MaterialTheme.typography.headlineSmall,
                     )
                     Text(
-                        text = "${decks.size} 个词集 · ${decks.sumOf { it.pack.words.size }} 个词条",
+                        text = "${decks.size} 个词集 · ${decks.sumOf { it.wordCount }} 个词条",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -193,8 +193,8 @@ private fun DeckCard(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hapticClick = rememberHapticClick(onClick)
-    val preview = deck.pack.words.take(5).joinToString(" · ") { it.word }
-    val description = deck.pack.description
+    val preview = deck.firstWords.joinToString(" · ")
+    val description = deck.description
 
     Card(
         onClick = hapticClick,
@@ -232,7 +232,7 @@ private fun DeckCard(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "${deck.pack.words.size} 个词条" +
+                    text = "${deck.wordCount} 个词条" +
                         if (preview.isNotBlank()) " · $preview" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

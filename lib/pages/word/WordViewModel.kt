@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.kus.jiwei.audio.SpeechPlayer
 import com.kus.jiwei.data.AiBalanceRepository
 import com.kus.jiwei.data.AiBalanceState
+import com.kus.jiwei.data.BookmarkRepository
 import com.kus.jiwei.data.ProgressRepository
 import com.kus.jiwei.data.SettingsRepository
 import com.kus.jiwei.data.SubjectRepository
@@ -16,17 +17,14 @@ import com.kus.jiwei.model.ExplanationMode
 import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.network.AiClient
 import com.kus.jiwei.network.AiPrompts
+import com.kus.jiwei.network.BilibiliTranslator
 import com.kus.jiwei.network.SpeechClient
 import com.kus.jiwei.ui.readableMessage
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class WordUiState(
@@ -37,91 +35,45 @@ data class WordUiState(
     val translating: Boolean = false,
     val speaking: Boolean = false,
     val error: String? = null,
-)
-
-private data class WordSnapshot(
-    val loading: Boolean = true,
-    val word: WordEntry? = null,
-    val totalWords: Int = 0,
+    val bookmarked: Boolean = false,
+    val meaningWordLoading: Boolean = false,
+    val translatingMeaning: Boolean = false,
+    val meaningTranslation: String? = null,
 )
 
 class WordViewModel(
     private val subjectRepository: SubjectRepository,
     private val settingsRepository: SettingsRepository,
     private val progressRepository: ProgressRepository,
+    private val bookmarkRepository: BookmarkRepository,
     private val aiClient: AiClient,
     private val aiBalanceRepository: AiBalanceRepository,
     private val speechClient: SpeechClient,
     private val speechPlayer: SpeechPlayer,
+    private val translator: BilibiliTranslator,
     private val type: String,
     private val fileName: String,
     private val wordIndex: Int,
 ) : ViewModel() {
 
-    private val snapshot: StateFlow<WordSnapshot> = subjectRepository.library
-        .map { library ->
-            if (library == null) {
-                WordSnapshot(loading = true)
-            } else {
-                val words = library
-                    .firstOrNull { it.type == type }
-                    ?.decks
-                    ?.firstOrNull { it.fileName == fileName }
-                    ?.pack
-                    ?.words
-                WordSnapshot(
-                    loading = false,
-                    word = words?.getOrNull(wordIndex),
-                    totalWords = words?.size ?: 0,
-                )
-            }
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = WordSnapshot(),
-        )
-
-    private val _explaining = MutableStateFlow(false)
-    private val _translating = MutableStateFlow(false)
-    private val _speaking = MutableStateFlow(false)
-    private val _error = MutableStateFlow<String?>(null)
-
-    val uiState: StateFlow<WordUiState> = combine(
-        snapshot,
-        _explaining,
-        _translating,
-        _speaking,
-        _error,
-    ) { wordSnapshot, explaining, translating, speaking, error ->
-        WordUiState(
-            loading = wordSnapshot.loading,
-            word = wordSnapshot.word,
-            totalWords = wordSnapshot.totalWords,
-            explaining = explaining,
-            translating = translating,
-            speaking = speaking,
-            error = error,
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = WordUiState(),
-    )
+    private val _uiState = MutableStateFlow(WordUiState())
+    val uiState: StateFlow<WordUiState> = _uiState.asStateFlow()
 
     val balance: StateFlow<AiBalanceState> = aiBalanceRepository.state
 
     init {
+        viewModelScope.launch { refreshCurrentWord(initial = true) }
         viewModelScope.launch {
-            val library = subjectRepository.library.filterNotNull().first()
-            val words = library
-                .firstOrNull { it.type == type }
-                ?.decks
-                ?.firstOrNull { it.fileName == fileName }
-                ?.pack
-                ?.words
-            if (words != null && wordIndex in words.indices) {
-                progressRepository.record(type, fileName, wordIndex)
+            bookmarkRepository.bookmarks.collect { list ->
+                _uiState.update {
+                    it.copy(
+                        bookmarked = list.any { bookmark ->
+                            bookmark.type == type &&
+                                bookmark.fileName == fileName &&
+                                bookmark.wordIndex == wordIndex
+                        },
+                    )
+                }
             }
         }
         val initialAi = settingsRepository.settings.value.ai
@@ -130,39 +82,138 @@ class WordViewModel(
         }
     }
 
-    fun translate() {
-        if (_translating.value) return
-        viewModelScope.launch {
-            _translating.value = true
-            _error.value = null
-            subjectRepository.translateMissing(type, fileName, wordIndex)
-                .onFailure { throwable ->
-                    _error.value = throwable.readableMessage()
+    private suspend fun refreshCurrentWord(initial: Boolean = false) {
+        if (initial) {
+            _uiState.update { it.copy(loading = true, error = null) }
+        }
+        subjectRepository.wordWindowAt(type, fileName, wordIndex)
+            .onSuccess { window ->
+                val word = window.words.getOrNull(wordIndex - window.startIndex)
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        word = word,
+                        totalWords = window.totalWords,
+                        error = if (word == null) "找不到这个词条" else it.error,
+                    )
                 }
-            _translating.value = false
+                if (word != null) {
+                    progressRepository.record(type, fileName, wordIndex)
+                    if (initial) maybeAutoTranslateMeaningWord(word)
+                }
+            }
+            .onFailure { throwable ->
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        word = null,
+                        totalWords = 0,
+                        error = throwable.readableMessage(),
+                    )
+                }
+            }
+    }
+
+    /**
+     * 新字段 meaning-word 缺失时，只用当前词触发自动翻译。
+     * 翻译结果先进入窗口/待写入队列，不阻塞页面显示。
+     */
+    private fun maybeAutoTranslateMeaningWord(word: WordEntry) {
+        if (!word.meaningWord.isNullOrBlank()) return
+        if (_uiState.value.meaningWordLoading) return
+        if (!settingsRepository.settings.value.featureEnabled(FeatureFlag.AUTO_TRANSLATE)) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(meaningWordLoading = true) }
+            translator.translate(
+                words = listOf(word.word),
+                settings = settingsRepository.settings.value.translator,
+            ).onSuccess { translations ->
+                val translated = translations[word.word]?.trim().orEmpty()
+                if (translated.isNotEmpty()) {
+                    subjectRepository.enqueueMeaningWord(
+                        type = type,
+                        fileName = fileName,
+                        wordIndex = wordIndex,
+                        word = word.word,
+                        translation = translated,
+                    )
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(word = state.word?.copy(meaningWord = translated))
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }.onFailure { throwable ->
+                _uiState.update {
+                    it.copy(error = "自动翻译单词释义失败：${throwable.readableMessage()}")
+                }
+            }
+            _uiState.update { it.copy(meaningWordLoading = false) }
+        }
+    }
+
+    fun translate() {
+        if (_uiState.value.translating) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(translating = true, error = null) }
+            subjectRepository.translateMissing(type, fileName, wordIndex)
+                .onSuccess { refreshCurrentWord() }
+                .onFailure { throwable ->
+                    _uiState.update { it.copy(error = throwable.readableMessage()) }
+                }
+            _uiState.update { it.copy(translating = false) }
+        }
+    }
+
+    fun translateMeaning() {
+        if (_uiState.value.translatingMeaning) return
+        val meaning = _uiState.value.word?.meaning?.trim().orEmpty()
+        if (meaning.isEmpty()) {
+            _uiState.update { it.copy(error = "这个单词还没有可翻译的英文释义") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(translatingMeaning = true, error = null) }
+            translator.translateText(
+                text = meaning,
+                settings = settingsRepository.settings.value.translator,
+            ).onSuccess { translated ->
+                _uiState.update {
+                    it.copy(
+                        meaningTranslation = translated.trim().takeIf { text -> text.isNotEmpty() },
+                    )
+                }
+            }.onFailure { throwable ->
+                _uiState.update {
+                    it.copy(error = "释义翻译失败：${throwable.readableMessage()}")
+                }
+            }
+            _uiState.update { it.copy(translatingMeaning = false) }
         }
     }
 
     fun explain() {
-        if (_explaining.value) return
-        val word = uiState.value.word
+        if (_uiState.value.explaining) return
+        val word = _uiState.value.word
         if (word == null) {
-            _error.value = "找不到这个词条"
+            _uiState.update { it.copy(error = "找不到这个词条") }
             return
         }
         val settings = settingsRepository.settings.value
         if (settings.ai.answerMode == AiAnswerMode.CLIENT) {
-            _error.value = "当前是 DeepSeek 客户端模式"
+            _uiState.update { it.copy(error = "当前是 DeepSeek 客户端模式") }
             return
         }
         if (!settings.featureEnabled(FeatureFlag.AI_EXPLAIN)) {
-            _error.value = "AI 解释已在设置中关闭"
+            _uiState.update { it.copy(error = "AI 解释已在设置中关闭") }
             return
         }
 
         viewModelScope.launch {
-            _explaining.value = true
-            _error.value = null
+            _uiState.update { it.copy(explaining = true, error = null) }
             aiClient.explain(word.word, word.meaning, settings.ai)
                 .onSuccess { result ->
                     val saved = subjectRepository.setAiExplanation(
@@ -175,38 +226,46 @@ class WordViewModel(
                         },
                     )
                     if (!saved) {
-                        _error.value = "AI 解释写入失败"
+                        _uiState.update { it.copy(error = "AI 解释写入失败") }
+                    } else {
+                        refreshCurrentWord()
                     }
                 }
                 .onFailure { throwable ->
-                    _error.value = throwable.readableMessage()
+                    _uiState.update { it.copy(error = throwable.readableMessage()) }
                 }
-            _explaining.value = false
+            _uiState.update { it.copy(explaining = false) }
         }
     }
 
     fun speak() {
-        if (_speaking.value) return
-        val word = uiState.value.word
+        if (_uiState.value.speaking) return
+        val word = _uiState.value.word
         if (word == null) {
-            _error.value = "找不到这个词条"
+            _uiState.update { it.copy(error = "找不到这个词条") }
             return
         }
         val settings = settingsRepository.settings.value
         viewModelScope.launch {
-            _speaking.value = true
-            _error.value = null
+            _uiState.update { it.copy(speaking = true, error = null) }
             speechClient.synthesize(word.word, settings)
                 .onSuccess { audio ->
                     speechPlayer.play(audio).onFailure { throwable ->
-                        _error.value = "朗读失败：${throwable.readableMessage()}"
+                        _uiState.update {
+                            it.copy(error = "朗读失败：${throwable.readableMessage()}")
+                        }
                     }
                 }
                 .onFailure { throwable ->
-                    _error.value = throwable.readableMessage()
+                    _uiState.update { it.copy(error = throwable.readableMessage()) }
                 }
-            _speaking.value = false
+            _uiState.update { it.copy(speaking = false) }
         }
+    }
+
+    fun toggleBookmark() {
+        val word = _uiState.value.word ?: return
+        bookmarkRepository.toggle(type, fileName, wordIndex, word.word)
     }
 
     override fun onCleared() {
@@ -233,9 +292,9 @@ class WordViewModel(
     }
 
     fun deepSeekPrompt(): String? {
-        val word = uiState.value.word
+        val word = _uiState.value.word
         if (word == null) {
-            _error.value = "找不到这个词条"
+            _uiState.update { it.copy(error = "找不到这个词条") }
             return null
         }
         return runCatching {
@@ -245,7 +304,7 @@ class WordViewModel(
                 meaning = word.meaning,
             )
         }.getOrElse { throwable ->
-            _error.value = throwable.readableMessage()
+            _uiState.update { it.copy(error = throwable.readableMessage()) }
             null
         }
     }

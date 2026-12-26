@@ -11,6 +11,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +33,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -91,6 +96,7 @@ fun WordPage(
     onBack: () -> Unit,
     onNavigateWord: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     val container = LocalAppContainer.current
     val viewModel: WordViewModel = viewModel(
@@ -100,10 +106,12 @@ fun WordPage(
                     subjectRepository = container.subjectRepository,
                     settingsRepository = container.settingsRepository,
                     progressRepository = container.progressRepository,
+                    bookmarkRepository = container.bookmarkRepository,
                     aiClient = container.aiClient,
                     aiBalanceRepository = container.aiBalanceRepository,
                     speechClient = container.speechClient,
                     speechPlayer = container.newSpeechPlayer(),
+                    translator = container.translator,
                     type = type,
                     fileName = fileName,
                     wordIndex = wordIndex,
@@ -145,6 +153,24 @@ fun WordPage(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回",
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onOpenSearch) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "搜索单词",
+                        )
+                    }
+                    IconButton(onClick = viewModel::toggleBookmark) {
+                        Icon(
+                            imageVector = if (state.bookmarked) {
+                                Icons.Filled.Bookmark
+                            } else {
+                                Icons.Outlined.BookmarkBorder
+                            },
+                            contentDescription = if (state.bookmarked) "取消书签" else "添加书签",
                         )
                     }
                 },
@@ -255,6 +281,8 @@ fun WordPage(
                         WordHero(
                             word = word.word,
                             phonetic = word.phonetic,
+                            meaningWord = word.meaningWord,
+                            meaningWordLoading = state.meaningWordLoading,
                             speaking = state.speaking,
                             onSpeak = viewModel::speak,
                             onStartDictation = if (!dictationActive) ::startDictation else null,
@@ -290,13 +318,50 @@ fun WordPage(
                         }
                     }
 
-                    WordSection(title = "释义") {
+                    WordSection(
+                        title = "释义",
+                        trailing = {
+                            if (!word.meaning.isNullOrBlank()) {
+                                TextButton(
+                                    onClick = viewModel::translateMeaning,
+                                    enabled = !state.translatingMeaning,
+                                ) {
+                                    Text(if (state.translatingMeaning) "翻译中…" else "翻译")
+                                }
+                            }
+                        },
+                    ) {
                         val meaning = word.meaning
                         if (!meaning.isNullOrBlank()) {
                             Text(
                                 text = meaning,
                                 style = MaterialTheme.typography.bodyLarge,
                             )
+                            if (!state.meaningTranslation.isNullOrBlank()) {
+                                Spacer(Modifier.height(12.dp))
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            text = "中文翻译",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                                .copy(alpha = 0.75f),
+                                        )
+                                        Text(
+                                            text = state.meaningTranslation,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                    }
+                                }
+                            }
                         } else {
                             when {
                                 state.translating -> {
@@ -779,10 +844,13 @@ private fun WordNavBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WordHero(
     word: String,
     phonetic: String?,
+    meaningWord: String?,
+    meaningWordLoading: Boolean,
     speaking: Boolean,
     onSpeak: () -> Unit,
     onStartDictation: (() -> Unit)?,
@@ -796,11 +864,44 @@ private fun WordHero(
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Column(modifier = Modifier.padding(24.dp)) {
-            Text(
-                text = word,
-                style = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.Bold,
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = word,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (!meaningWord.isNullOrBlank() || meaningWordLoading) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ) {
+                        if (meaningWordLoading && meaningWord.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = meaningWord.orEmpty(),
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+            }
             if (!phonetic.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(

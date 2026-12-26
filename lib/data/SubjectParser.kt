@@ -95,6 +95,8 @@ object SubjectParser {
             ?: obj.stringOrNull("explanation")
         val diagram = obj.stringOrJson("aiDiagram")
             ?: obj.stringOrJson("diagram")
+        val meaningWord = obj.stringOrNull("meaning-word")
+            ?: obj.stringOrNull("meaningWord")
 
         return WordEntry(
             word = word,
@@ -104,6 +106,7 @@ object SubjectParser {
             note = obj.stringOrNull("note") ?: obj.stringOrNull("remark"),
             aiExplanation = explanation,
             aiDiagram = diagram,
+            meaningWord = meaningWord,
         )
     }
 

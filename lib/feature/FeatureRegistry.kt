@@ -12,8 +12,8 @@ enum class FeatureFlag(
 ) {
     AUTO_TRANSLATE(
         id = "auto_translate",
-        title = "自动补全词义",
-        description = "打开词集时用 B 站免费翻译补全缺失的释义",
+        title = "自动翻译单词释义",
+        description = "打开单词时用 B 站免费翻译生成单词旁的中文释义，不改原 meaning",
         defaultEnabled = true,
     ),
     AI_EXPLAIN(

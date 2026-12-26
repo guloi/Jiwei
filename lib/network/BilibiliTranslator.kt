@@ -64,6 +64,19 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         output
     }
 
+    /** 翻译一段普通文本（例如单词页的英文释义），不写入词集。 */
+    suspend fun translateText(
+        text: String,
+        settings: TranslatorSettings,
+    ): Result<String> = runCatching {
+        val content = text.trim()
+        if (content.isEmpty()) error("没有可翻译的内容")
+        val target = targetLanguageName(settings.targetLanguage)
+        complete(buildSinglePrompt(content, target), maxTokens = 2048)
+            .getOrThrow()
+            .trim()
+    }
+
     private suspend fun complete(prompt: String, maxTokens: Int): Result<String> = runCatching {
         val payload = buildJsonObject {
             put("model", JsonPrimitive(MODEL))

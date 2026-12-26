@@ -27,21 +27,28 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +85,8 @@ fun HomePage(
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importUrl by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
@@ -137,7 +146,7 @@ fun HomePage(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { if (!importing) launchImport() },
+                onClick = { if (!importing) showImportDialog = true },
                 icon = {
                     if (importing) {
                         CircularProgressIndicator(
@@ -166,6 +175,61 @@ fun HomePage(
                 onImport = launchImport,
             )
         }
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!importing) showImportDialog = false },
+            title = { Text("导入 JSON") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = importUrl,
+                        onValueChange = { importUrl = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("JSON 链接") },
+                        placeholder = { Text("https://...") },
+                        singleLine = true,
+                        enabled = !importing,
+                    )
+                    Text(
+                        text = "支持 http/https 链接，最大 20MB。也可以选择本机文件。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showImportDialog = false
+                            launchImport()
+                        },
+                        enabled = !importing,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("从文件选择")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val url = importUrl.trim()
+                        showImportDialog = false
+                        viewModel.importSubjectFromUrl(url)
+                    },
+                    enabled = !importing && importUrl.isNotBlank(),
+                ) {
+                    Text("从 URL 导入")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showImportDialog = false },
+                    enabled = !importing,
+                ) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
 
