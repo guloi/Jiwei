@@ -125,11 +125,11 @@ class WordViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(meaningWordLoading = true) }
-            translator.translate(
-                words = listOf(word.word),
+            translator.translateWordMeaning(
+                word = word.word,
                 settings = settingsRepository.settings.value.translator,
-            ).onSuccess { translations ->
-                val translated = translations[word.word]?.trim().orEmpty()
+            ).onSuccess { raw ->
+                val translated = raw.trim()
                 if (translated.isNotEmpty()) {
                     subjectRepository.enqueueMeaningWord(
                         type = type,

@@ -77,6 +77,27 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             .trim()
     }
 
+    /**
+     * 生成单词旁边的短释义。这里不是逐字翻译，而是利用 B 站翻译模型的
+     * 指令跟随能力，让它给出常用词义和词性。
+     */
+    suspend fun translateWordMeaning(
+        word: String,
+        settings: TranslatorSettings,
+    ): Result<String> = runCatching {
+        val content = word.trim()
+        if (content.isEmpty()) error("没有可翻译的单词")
+        val target = targetLanguageName(settings.targetLanguage)
+        val safeWord = content.replace("\\", "\\\\").replace("\"", "\\\"")
+        val prompt = """
+            请把英语单词 "$safeWord" 翻译成$target，并给出它的常用词义和词性。
+            只输出词典式短释义，不要解释、不要例句、不要 Markdown，整条结果保持一行。
+            格式为“词性缩写. 常用词义”，多个词性之间用“；”分隔；词性缩写使用 n. / v. / adj. / adv. / prep. / pron. / conj. / art. / num. / int. 等标准缩写。
+            每个词性只保留最常用的 1~3 个义项。
+        """.trimIndent()
+        complete(prompt, maxTokens = 768).getOrThrow().trim()
+    }
+
     private suspend fun complete(prompt: String, maxTokens: Int): Result<String> = runCatching {
         val payload = buildJsonObject {
             put("model", JsonPrimitive(MODEL))
