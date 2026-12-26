@@ -12,18 +12,21 @@
 ## 当前功能
 
 - 首页英语词集列表：展示词集数和词条数。
-- 英语 JSON 导入：通过系统文件选择器导入，支持单个 `word` 或 `words` 数组；`type` 可省略，目前只接受 `english`。
-- 词义补全：B 站 Index-Translate 免费接口，批量补全缺失释义并写回内部 JSON。
+- 英语 JSON 导入：通过系统文件选择器或 http/https URL 导入，支持单个 `word` 或 `words` 数组；`type` 可省略，目前只接受 `english`。
+- 懒加载与搜索/书签：启动只读取轻量单词索引；单词页和词集列表每次读取 80 个词条，到第 78 个时加载下一批并卸载上一批；支持按单词名搜索和书签。
+- 翻译：B 站 Index-Translate 免费接口；自动为当前单词生成 `meaning-word` 中文短释义，不覆盖原 `meaning`；单词页释义卡片可以按需翻译原文释义。
 - 单词导航：词集页“继续”回到上次词条；单词页支持“上一个 / 下一个”。
 - 删除：词集页右上角可删除导入的 JSON。
-- 朗读与默写：单词页支持微软语音朗读，以及看释义输入单词的默写模式。
+- 朗读与默写：单词页支持微软 Edge TTS 免费朗读（无需 Key），以及看释义输入单词的默写模式。
 - AI 解释：OpenAI 兼容接口；支持简略/详细/自定义风格；AI 可用函数绘图和文字标注输出示意图；可切换 DeepSeek 客户端跳转；可显示 DeepSeek / OpenRouter 余额。
-- 外观：主题、SPEC 2021 / 2025 / 2026、莫奈动态取色、色彩风格、强调色预设与自定义强调色。
-- 设置：功能开关、翻译 / AI / 朗读 API 配置、设置导入导出；AI 的 Base URL 和模型不再预填。
+- 外观：独立外观页；SPEC 2021 / 2025 / 2026、莫奈动态取色、色彩风格、20 色强调色卡与自定义颜色；首页/设置底栏、首页渐变、标签切换和页面过渡、回弹/按压/开关弹动滑杆。
+- 设置：功能开关、翻译 / AI / 朗读配置、设置导入导出；AI 的 Base URL 和模型不再预填。
 - 数据位置：
   - `data/subjects/english/<file>.json`
+  - `data/subjects/english/.index/<file>.index.json`
   - `data/settings/setting.json`
   - `data/progress/progress.json`
+  - `data/bookmarks/bookmarks.json`
 - 所有 Kotlin 代码都在根目录 `lib/` 下，页面集中在 `lib/pages/`。
 - release 构建开启 R8（代码压缩/混淆 + 资源收缩），规则见 `proguard-rules.pro`。
 
@@ -116,4 +119,5 @@ gradle assembleRelease
 
 App 里导入后会被规范化并保存到 `data/subjects/english/<filename>.json`。
 `type` 可以省略，省略时按 `english` 处理；其他类型会被拒绝。
-JSON 的读写全部走 `kotlinx.serialization`，不手写字符串解析或切分。
+JSON 的导入和整份写入使用 `kotlinx.serialization`；读取索引和 80 词窗口时使用
+Android `JsonReader` 流式解析，避免把整个词集加载进内存。

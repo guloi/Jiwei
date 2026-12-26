@@ -44,8 +44,6 @@ data class AiSettings(
 
 @Serializable
 data class SpeechSettings(
-    val apiKey: String = "",
-    val region: String = "",
     val voice: String = "",
 )
 

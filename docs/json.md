@@ -71,11 +71,12 @@ Jiwei 的英语词集数据全部来自外部 JSON。应用内置的解析器只
 | --- | --- | --- |
 | `word` | 是 | 英语单词/词条文本。空字符串会被跳过。 |
 | `phonetic` | 否 | 音标；也接受 `pronunciation`。 |
-| `meaning` | 否 | 释义；也接受 `translation`、`definition`。不填则尝试用 B 站免费翻译补全。 |
+| `meaning` | 否 | 原释义；也接受 `translation`、`definition`。不填时可在词集页手动补全，自动翻译不会覆盖它。 |
 | `example` | 否 | 例句；也接受 `sentence`。 |
 | `note` | 否 | 笔记；也接受 `remark`。 |
 | `aiExplanation` | 否 | AI 解释；也接受 `explanation`。 |
 | `aiDiagram` | 否 | AI 示意图 JSON；也接受 `diagram`。格式见 [示意图格式](/diagram)。 |
+| `meaning-word` | 否 | 单词本身的中文短释义；单词页自动生成并保存，不修改 `meaning`。也接受 `meaningWord`。 |
 
 不在表里的字段会被解析器忽略，不会报错。文件编码必须是 UTF-8。
 
@@ -89,14 +90,24 @@ data/
     english/
       words.json
       words-2.json
+      .index/
+        words.json.index.json
   settings/
     setting.json
   progress/
     progress.json
+  bookmarks/
+    bookmarks.json
 ```
 
-所以中文、音标、释义、例句、AI 解释和 AI 示意图在下次打开时都还在。
+所以中文、音标、释义、例句、AI 解释、AI 示意图和 `meaning-word` 在下次打开时都还在。
 文件写入使用原子替换，避免写到一半时损坏。
+
+`.index` 是只包含单词名和数量的派生索引，删掉会自动重建；首页和搜索只读索引，
+完整词条按每次 80 个的窗口读取，写回时再整份保存。
+应用启动不会把整份词集 JSON 解析成词条对象。
+
+外部词集可以通过首页的 **导入 JSON** 选择本机文件，也可以填 http/https 链接下载导入。
 
 AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对象。
 外部 JSON 里也可以直接写示意图对象，导入时会被转换。
@@ -113,14 +124,22 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "colorStyle": "EXPRESSIVE",
     "accent": "LIME",
     "customAccent": 4284382487,
-    "dynamicColor": false
+    "dynamicColor": false,
+    "bouncePercent": 18,
+    "pressPercent": 5,
+    "switchBouncePercent": 10,
+    "bottomBarMd3": true,
+    "floatingBottomBar": false,
+    "bottomBarLabels": true,
+    "homeGradient": false,
+    "tabAnimation": true,
+    "pageTransition": true
   },
   "features": {
     "auto_translate": true,
     "ai_explain": true,
     "show_meaning": true,
-    "haptic_feedback": true,
-    "motion": true
+    "haptic_feedback": true
   },
   "translator": {
     "targetLanguage": "zh-Hans"
@@ -135,8 +154,6 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "answerMode": "API"
   },
   "speech": {
-    "apiKey": "",
-    "region": "",
     "voice": ""
   }
 }
@@ -150,6 +167,9 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 - `ai.answerMode` 可以是 `API`、`CLIENT`。
 - `ai.customPrompt` 是选择“自定义”风格时追加的要求。
 - `customAccent` 是自定义强调色的 ARGB 数值，用于“强调色预设 → 自定义”。
+- `appearance` 里的 `bouncePercent`、`pressPercent`、`switchBouncePercent` 分别是
+  回弹 / 按压 / 开关弹动滑杆的百分比；其余字段控制底栏和页面动画。
+- `features.auto_translate` 控制单词页是否自动生成 `meaning-word`。
 
 `progress/progress.json` 是应用自己维护的续读位置，结构大致为：
 
@@ -162,6 +182,8 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 ```
 
 键是 `<type>/<fileName>`，值是词条下标；删除文件或删除词集会同步清掉对应位置。
+`bookmarks/bookmarks.json` 保存书签，结构是含 `type`、`fileName`、`wordIndex`、`word`
+的条目数组；删除词集时一并清理。
 
 ::: warning 密钥
 `apiKey` 以明文保存。不要把导出的设置文件发给别人，也不要把带 Key 的设置文件提交到仓库。
@@ -169,6 +191,6 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 
 ## 英语专用
 
-释义补全使用 B 站 Index-Translate 免费接口，不需要 API Key；
-朗读默认音色固定是 `en-US-JennyNeural`，
-也可以在设置里改成其他 Azure 语音。AI 余额目前识别 DeepSeek 和 OpenRouter 的官方域名。
+释义和 `meaning-word` 使用 B 站 Index-Translate 免费接口，不需要 API Key；
+朗读使用微软 Edge TTS 免费接口，默认音色是 `zh-CN-XiaoxiaoNeural`，可在设置里改音色。
+AI 余额目前识别 DeepSeek 和 OpenRouter 的官方域名。

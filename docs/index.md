@@ -24,23 +24,27 @@ hero:
 
 features:
   - title: 英语词集 JSON
-    details: 只做英语；每份词集一个 JSON，数据全部从外部导入，应用不内置题库。
-  - title: 词义补全
-    details: 词条缺少 meaning 时，用 B 站 Index-Translate 免费接口补全，并写回本机 JSON。
+    details: 只做英语；每份词集一个 JSON，支持文件和 http/https URL 导入，应用不内置题库。
+  - title: 懒加载与搜索
+    details: 启动只读轻量索引；每次加载 80 个词条，到第 78 个时换下一批并卸载上一批；按单词名搜索。
+  - title: 书签
+    details: 单词页右上角收藏；词集页和搜索页可以查看、移除书签，书签单独保存在本机 JSON。
+  - title: 翻译与单词释义
+    details: 用 B 站 Index-Translate 免费接口；自动生成单词旁的中文释义 meaning-word，不改原 meaning；释义卡片可按需翻译原文。
   - title: 继续与默写
     details: 记下每个词集最后位置，词集页“继续”；单词页还有“默写”模式检查拼写。
-  - title: 微软朗读
-    details: 单词页一键调用 Azure AI Speech；Speech Key 单独填写。
+  - title: Edge 朗读
+    details: 单词页一键调用微软 Edge TTS 免费接口，无需 API Key；设置里可选常用音色。
   - title: AI 解释
     details: 简略/详细/自定义风格；AI 可用函数和文字标注输出示意图；可切换 DeepSeek 客户端跳转。
   - title: AI 余额
     details: 单词页自动显示 DeepSeek / OpenRouter 余额，点按可刷新。
   - title: Material 3 Expressive
-    details: SPEC 2021 / 2025 / 2026、莫奈动态取色、多种风格和强调色预设，也支持自定义强调色。
+    details: 独立外观页；SPEC 2021 / 2025 / 2026、莫奈取色、多种风格、20 色强调色卡和自定义颜色。
   - title: 轻量动效
-    details: 页面过渡、卡片按压、内容展开和设置折叠都带缓动；已启用预测性返回手势。
+    details: 首页/设置底栏可切换 MD3/经典/悬浮样式；支持首页渐变、标签切换、页面过渡和回弹/按压/开关弹动滑杆。
   - title: 本机存储
-    details: 英语词集、设置和续读位置都在本机；导入的 JSON 可在词集页删除，设置可导入导出。
+    details: 词集 JSON、轻量索引、设置、续读位置和书签都在本机；词集可在词集页删除，设置可导入导出。
 ---
 
 ## 它是什么
@@ -50,9 +54,9 @@ Jiwei 是一个本地的英语学习工具，不做账号、不做云同步，�
 
 ## 导入到界面
 
-1. 在首页点右下角 **导入 JSON**，选择一份英语词集文件。
+1. 在首页点右下角 **导入 JSON**，选择一份英语词集文件，或填写 http/https 链接从 URL 导入。
 2. 首页会出现英语词集；点进去可以看到每份词集和词条。
-3. 打开词集时，缺失释义会用 B 站免费翻译自动补全。
+3. 词集页每次按 80 个词条加载；打开单词时如果缺少 `meaning-word`，会自动用 B 站免费翻译生成中文短释义。
 4. 点进单词页，可以翻译、朗读、默写，也可以选择 API 或 DeepSeek 客户端让 AI 解释。
 
 ## 数据在哪
@@ -62,10 +66,14 @@ data/
   subjects/
     english/
       words.json
+      .index/
+        words.json.index.json
   settings/
     setting.json
   progress/
     progress.json
+  bookmarks/
+    bookmarks.json
 ```
 
 这些都是应用内部存储，卸载应用或在系统里清除应用数据会一起删除。
