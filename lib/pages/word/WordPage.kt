@@ -89,7 +89,9 @@ import com.kus.jiwei.ui.components.FunctionDiagram
 import com.kus.jiwei.ui.components.MotionVisibility
 import com.kus.jiwei.ui.components.SettingSwitchRow
 import com.kus.jiwei.ui.theme.LocalAppSettings
-import com.kus.jiwei.ui.theme.bouncySizeSpring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.IntSize
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1086,6 +1088,11 @@ private fun WordSection(
         }
     }
 }
+
+private fun bouncySizeSpring() = spring<IntSize>(
+    dampingRatio = Spring.DampingRatioMediumBouncy,
+    stiffness = Spring.StiffnessLow,
+)
 
 private const val DEEPSEEK_PACKAGE = "com.deepseek.chat"
 
