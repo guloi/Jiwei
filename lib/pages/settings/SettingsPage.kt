@@ -329,10 +329,15 @@ fun SettingsPage(
                 }
             }
 
-            // 短释义提示词
+            // 短释义（meaning-word）
+            Text(
+                text = "单词短释义（meaning-word）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
             SettingSwitchRow(
-                title = "短释义使用自定义提示词",
-                description = "影响单词旁的中文短释义（meaning-word）",
+                title = "使用自定义提示词",
+                description = "影响单词旁的中文短释义",
                 checked = settings.translator.useCustomPrompt,
                 onCheckedChange = { checked ->
                     viewModel.update {
@@ -358,14 +363,97 @@ fun SettingsPage(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("短释义提示词") },
-                supportingText = { Text("输入内容后会自动启用；会覆盖默认的短释义格式约束") },
+                supportingText = { Text("输入内容后会自动启用") },
                 minLines = 2,
                 maxLines = 5,
             )
 
-            // AI 解释提示词
+            // 释义（meaning）
+            Text(
+                text = "单词释义（meaning）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
             SettingSwitchRow(
-                title = "B 站 AI 解释使用自定义提示词",
+                title = "使用自定义提示词",
+                description = "影响单词页“释义”卡片里由 AI 生成的 meaning",
+                checked = settings.translator.useMeaningPrompt,
+                onCheckedChange = { checked ->
+                    viewModel.update {
+                        it.copy(translator = it.translator.copy(useMeaningPrompt = checked))
+                    }
+                },
+            )
+            OutlinedTextField(
+                value = settings.translator.meaningPrompt,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            translator = it.translator.copy(
+                                meaningPrompt = value,
+                                useMeaningPrompt = if (value.isNotBlank()) {
+                                    true
+                                } else {
+                                    it.translator.useMeaningPrompt
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("释义提示词") },
+                supportingText = { Text("例如：结合词根词缀给出释义；输出 2~3 个常用义项") },
+                minLines = 2,
+                maxLines = 5,
+            )
+
+            // 笔记（note）
+            Text(
+                text = "学习笔记（note）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SettingSwitchRow(
+                title = "使用自定义提示词",
+                description = "影响单词页“笔记”卡片里由 AI 生成的 note",
+                checked = settings.translator.useNotePrompt,
+                onCheckedChange = { checked ->
+                    viewModel.update {
+                        it.copy(translator = it.translator.copy(useNotePrompt = checked))
+                    }
+                },
+            )
+            OutlinedTextField(
+                value = settings.translator.notePrompt,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            translator = it.translator.copy(
+                                notePrompt = value,
+                                useNotePrompt = if (value.isNotBlank()) {
+                                    true
+                                } else {
+                                    it.translator.useNotePrompt
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("笔记提示词") },
+                supportingText = { Text("例如：列出 3 个常用搭配和 1 个记忆技巧") },
+                minLines = 2,
+                maxLines = 5,
+            )
+
+            // AI 解释（B 站翻译模式）
+            Text(
+                text = "AI 解释（B 站翻译模式）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SettingSwitchRow(
+                title = "使用自定义提示词",
                 description = "仅在 AI 解释来源为「B 站翻译」时生效",
                 checked = settings.translator.useExplainPrompt,
                 onCheckedChange = { checked ->

@@ -18,15 +18,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Locale
 
-/**
- * B 站 Index-Translate 免费公共翻译 API（OpenAI Chat Completions 兼容）。
- *
- * 提示词注入策略：
- * - 自定义提示词直接注入 user prompt 顶部并标明最高优先级，不用 system role；
- * - 短释义使用 translator.customPrompt / useCustomPrompt；
- * - B 站 AI 解释使用 translator.explainPrompt / useExplainPrompt；
- * - 自定义模式下不套用默认格式约束，最终结果只 trim，不截断。
- */
 class BilibiliTranslator(private val client: OkHttpClient) {
 
     suspend fun translate(
@@ -98,9 +89,7 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         ).getOrThrow().trim()
     }
 
-    /**
-     * 生成单词短释义。使用 translator.customPrompt / useCustomPrompt。
-     */
+    /** 生成单词短释义 meaning-word。使用 translator.customPrompt / useCustomPrompt。 */
     suspend fun translateWordMeaning(
         word: String,
         settings: TranslatorSettings,
@@ -138,7 +127,7 @@ class BilibiliTranslator(private val client: OkHttpClient) {
 
         completeStream(
             prompt = prompt,
-            maxTokens = if (useCustom) CUSTOM_MEANING_MAX_TOKENS else MEANING_MAX_TOKENS,
+            maxTokens = if (useCustom) CUSTOM_GEN_MAX_TOKENS else MEANING_WORD_MAX_TOKENS,
             model = settings.model,
             temperature = 0.25,
             frequencyPenalty = 0.45,
@@ -151,12 +140,135 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         }
     }
 
-    /**
-     * 用 B 站免费模型生成纯文本 AI 解释。使用 translator.explainPrompt / useExplainPrompt。
-     */
+    /** 生成单词释义 meaning。使用 translator.meaningPrompt / useMeaningPrompt。 */
+    suspend fun generateMeaning(
+        word: String,
+        existingMeaning: String?,
+        settings: TranslatorSettings,
+        onDelta: (String) -> Unit = {},
+    ): Result<String> = runCatching {
+        val safeWord = word.trim()
+        if (safeWord.isEmpty()) error("找不到单词")
+        val target = targetLanguageName(settings.targetLanguage)
+        val custom = settings.meaningPrompt.trim()
+        val useCustom = settings.useMeaningPrompt && custom.isNotEmpty()
+
+        val prompt = if (useCustom) {
+            buildString {
+                append("请为英语单词 \"")
+                append(safeWord)
+                append("\" 生成释义（")
+                append(target)
+                append("）。\n")
+                if (!existingMeaning.isNullOrBlank()) {
+                    append("已有释义供参考：")
+                    append(existingMeaning)
+                    append("\n")
+                }
+                append("\n【用户自定义要求（最高优先级，必须严格遵守）】\n")
+                append(custom)
+                append("\n\n【补充说明】\n")
+                append("- 只输出释义文本，不要解释你如何理解要求\n")
+                append("- 不要输出 Markdown 代码块或额外说明\n")
+                append("- 如果与默认格式冲突，以用户要求为准\n")
+            }
+        } else {
+            buildString {
+                append("请为英语单词 \"")
+                append(safeWord)
+                append("\" 生成简明释义（")
+                append(target)
+                append("）。\n")
+                if (!existingMeaning.isNullOrBlank()) {
+                    append("已有释义供参考：")
+                    append(existingMeaning)
+                    append("\n")
+                }
+                append("要求：\n")
+                append("- 简洁明了，突出核心意思\n")
+                append("- 可包含词性和简短说明，控制在 60 字以内\n")
+                append("- 只输出释义文本，不要 Markdown、不要代码块、不要额外说明\n")
+            }
+        }
+
+        completeStream(
+            prompt = prompt,
+            maxTokens = if (useCustom) CUSTOM_GEN_MAX_TOKENS else MEANING_GEN_MAX_TOKENS,
+            model = settings.model,
+            temperature = 0.3,
+            frequencyPenalty = 0.3,
+            presencePenalty = 0.2,
+            onDelta = onDelta,
+        ).getOrThrow().trim()
+    }
+
+    /** 生成学习笔记 note。使用 translator.notePrompt / useNotePrompt。 */
+    suspend fun generateNote(
+        word: String,
+        meaning: String?,
+        settings: TranslatorSettings,
+        onDelta: (String) -> Unit = {},
+    ): Result<String> = runCatching {
+        val safeWord = word.trim()
+        if (safeWord.isEmpty()) error("找不到单词")
+        val target = targetLanguageName(settings.targetLanguage)
+        val custom = settings.notePrompt.trim()
+        val useCustom = settings.useNotePrompt && custom.isNotEmpty()
+
+        val prompt = if (useCustom) {
+            buildString {
+                append("请为英语单词 \"")
+                append(safeWord)
+                append("\" 生成学习笔记（")
+                append(target)
+                append("）。\n")
+                if (!meaning.isNullOrBlank()) {
+                    append("词义参考：")
+                    append(meaning)
+                    append("\n")
+                }
+                append("\n【用户自定义要求（最高优先级，必须严格遵守）】\n")
+                append(custom)
+                append("\n\n【补充说明】\n")
+                append("- 只输出笔记文本，不要解释你如何理解要求\n")
+                append("- 不要输出 Markdown 代码块或额外说明\n")
+                append("- 如果与默认格式冲突，以用户要求为准\n")
+            }
+        } else {
+            buildString {
+                append("请为英语单词 \"")
+                append(safeWord)
+                append("\" 生成学习笔记（")
+                append(target)
+                append("）。\n")
+                if (!meaning.isNullOrBlank()) {
+                    append("词义参考：")
+                    append(meaning)
+                    append("\n")
+                }
+                append("要求：\n")
+                append("- 包含常见搭配、易混词辨析、记忆技巧等对学习有帮助的内容\n")
+                append("- 简洁实用，控制在 100 字以内\n")
+                append("- 只输出笔记文本，不要 Markdown、不要代码块、不要额外说明\n")
+            }
+        }
+
+        completeStream(
+            prompt = prompt,
+            maxTokens = if (useCustom) CUSTOM_GEN_MAX_TOKENS else NOTE_GEN_MAX_TOKENS,
+            model = settings.model,
+            temperature = 0.4,
+            frequencyPenalty = 0.3,
+            presencePenalty = 0.2,
+            onDelta = onDelta,
+        ).getOrThrow().trim()
+    }
+
+    /** 用 B 站免费模型生成纯文本 AI 解释。使用 translator.explainPrompt / useExplainPrompt。 */
     suspend fun explainWord(
         word: String,
         meaning: String?,
+        note: String? = null,
         settings: TranslatorSettings,
         onDelta: (String) -> Unit = {},
     ): Result<String> = runCatching {
@@ -172,6 +284,10 @@ class BilibiliTranslator(private val client: OkHttpClient) {
             if (!meaning.isNullOrBlank()) {
                 append("\n英文释义：")
                 append(meaning)
+            }
+            if (!note.isNullOrBlank()) {
+                append("\n已有笔记：")
+                append(note)
             }
             append("\n\n请用")
             append(target)
@@ -452,8 +568,10 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         private const val MODEL = "Index-Translate-35B-A3B"
         private const val CHUNK_SIZE = 10
 
-        private const val MEANING_MAX_TOKENS = 96
-        private const val CUSTOM_MEANING_MAX_TOKENS = 384
+        private const val MEANING_WORD_MAX_TOKENS = 96
+        private const val MEANING_GEN_MAX_TOKENS = 256
+        private const val NOTE_GEN_MAX_TOKENS = 384
+        private const val CUSTOM_GEN_MAX_TOKENS = 512
         private const val SINGLE_MAX_TOKENS = 512
         private const val EXPLAIN_MAX_TOKENS = 1024
         private const val BATCH_MAX_TOKENS = 1024

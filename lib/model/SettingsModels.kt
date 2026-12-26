@@ -21,10 +21,18 @@ data class AppearanceSettings(
 data class TranslatorSettings(
     val targetLanguage: String = "zh-Hans",
     val model: String = DEFAULT_TRANSLATOR_MODEL,
+    // 单词短释义 meaning-word
     val customPrompt: String = "",
     val useCustomPrompt: Boolean = false,
+    // AI 解释（B 站翻译模式）
     val explainPrompt: String = "",
     val useExplainPrompt: Boolean = false,
+    // 单词释义 meaning
+    val meaningPrompt: String = "",
+    val useMeaningPrompt: Boolean = false,
+    // 学习笔记 note
+    val notePrompt: String = "",
+    val useNotePrompt: Boolean = false,
 )
 
 const val DEFAULT_TRANSLATOR_MODEL = "Index-Translate-35B-A3B"

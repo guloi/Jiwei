@@ -139,6 +139,15 @@ fun WordPage(
     var showTranslatorPromptEditor by rememberSaveable(type, fileName, wordIndex) {
         mutableStateOf(false)
     }
+    var showExplainPromptEditor by rememberSaveable(type, fileName, wordIndex) {
+        mutableStateOf(false)
+    }
+    var showMeaningPromptEditor by rememberSaveable(type, fileName, wordIndex) {
+        mutableStateOf(false)
+    }
+    var showNotePromptEditor by rememberSaveable(type, fileName, wordIndex) {
+        mutableStateOf(false)
+    }
 
     LaunchedEffect(settings.ai.baseUrl, settings.ai.apiKey) {
         viewModel.refreshBalance(force = false)
@@ -258,6 +267,19 @@ fun WordPage(
 
                 val translatorPromptActive = settings.translator.useCustomPrompt &&
                     settings.translator.customPrompt.isNotBlank()
+                val explainPromptActive = settings.translator.useExplainPrompt &&
+                    settings.translator.explainPrompt.isNotBlank()
+                val meaningPromptActive = settings.translator.useMeaningPrompt &&
+                    settings.translator.meaningPrompt.isNotBlank()
+                val notePromptActive = settings.translator.useNotePrompt &&
+                    settings.translator.notePrompt.isNotBlank()
+
+                val meaningDisplay = state.meaningStreaming
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: word.meaning
+                val noteDisplay = state.noteStreaming
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: word.note
 
                 fun startDictation() {
                     dictationActive = true
@@ -351,29 +373,49 @@ fun WordPage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                TextButton(onClick = { showTranslatorPromptEditor = true }) {
+                                TextButton(onClick = { showMeaningPromptEditor = true }) {
                                     Text(
-                                        if (translatorPromptActive) "提示词·已启用" else "提示词",
+                                        if (meaningPromptActive) "释义提示词·已启用" else "释义提示词",
                                     )
                                 }
-                                if (!word.meaning.isNullOrBlank()) {
-                                    TextButton(
-                                        onClick = viewModel::translateMeaning,
-                                        enabled = !state.translatingMeaning,
-                                    ) {
-                                        Text(if (state.translatingMeaning) "翻译中…" else "翻译")
+                                TextButton(onClick = { showTranslatorPromptEditor = true }) {
+                                    Text(
+                                        if (translatorPromptActive) "短释义·已启用" else "短释义提示词",
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = viewModel::generateMeaning,
+                                    enabled = !state.meaningGenerating,
+                                ) {
+                                    if (state.meaningGenerating) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            if (meaningDisplay.isNullOrBlank()) "AI 生成" else "AI 重写",
+                                        )
                                     }
                                 }
                             }
                         },
                     ) {
-                        val meaning = word.meaning
                         val translatedMeaning = state.meaningTranslation
-                        if (!meaning.isNullOrBlank()) {
-                            Text(
-                                text = meaning,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                        if (!meaningDisplay.isNullOrBlank()) {
+                            SelectionContainer {
+                                Text(
+                                    text = meaningDisplay,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
                             if (!translatedMeaning.isNullOrBlank()) {
                                 Spacer(Modifier.height(12.dp))
                                 Surface(
@@ -401,10 +443,23 @@ fun WordPage(
                             }
                         } else {
                             when {
+                                state.meaningGenerating -> {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "正在生成释义…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
                                 state.translating -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(20.dp),
                                             strokeWidth = 2.dp,
@@ -419,9 +474,30 @@ fun WordPage(
                                 }
 
                                 else -> {
-                                    FilledTonalButton(onClick = viewModel::translate) {
-                                        Text("翻译词义")
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "还没有释义。",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        FilledTonalButton(onClick = viewModel::translate) {
+                                            Text("翻译词义")
+                                        }
                                     }
+                                }
+                            }
+                        }
+                        if (!meaningDisplay.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = viewModel::translateMeaning,
+                                    enabled = !state.translatingMeaning,
+                                ) {
+                                    Text(if (state.translatingMeaning) "翻译中…" else "翻译")
                                 }
                             }
                         }
@@ -436,12 +512,77 @@ fun WordPage(
                         }
                     }
 
-                    if (!hideDetails && !word.note.isNullOrBlank()) {
-                        WordSection(title = "笔记") {
-                            Text(
-                                text = word.note,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                    if (!hideDetails) {
+                        WordSection(
+                            title = "笔记",
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    TextButton(onClick = { showNotePromptEditor = true }) {
+                                        Text(
+                                            if (notePromptActive) "笔记提示词·已启用" else "笔记提示词",
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = viewModel::generateNote,
+                                        enabled = !state.noteGenerating,
+                                    ) {
+                                        if (state.noteGenerating) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Filled.AutoAwesome,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                if (noteDisplay.isNullOrBlank()) "AI 生成" else "AI 重写",
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            when {
+                                !noteDisplay.isNullOrBlank() -> {
+                                    SelectionContainer {
+                                        Text(
+                                            text = noteDisplay,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                    }
+                                }
+
+                                state.noteGenerating -> {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = "正在生成笔记…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    Text(
+                                        text = "还没有笔记，点击右上角 AI 生成。",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -510,6 +651,30 @@ fun WordPage(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { showExplainPromptEditor = true },
+                                        ) {
+                                            Text(
+                                                if (explainPromptActive) {
+                                                    "B 站解释设置·已启用"
+                                                } else {
+                                                    "B 站解释设置"
+                                                },
+                                            )
+                                        }
+                                    }
+                                    if (explainPromptActive) {
+                                        Text(
+                                            text = "当前自定义提示词：${settings.translator.explainPrompt.take(60)}" +
+                                                if (settings.translator.explainPrompt.length > 60) "…" else "",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         text = "解释风格",
@@ -681,13 +846,61 @@ fun WordPage(
 
                 if (showTranslatorPromptEditor) {
                     TranslatorPromptDialog(
+                        title = "B 站短释义设置",
                         model = settings.translator.model,
                         useCustomPrompt = settings.translator.useCustomPrompt,
                         customPrompt = settings.translator.customPrompt,
+                        promptLabel = "短释义提示词",
+                        promptHint = "已启用：会覆盖默认的短释义格式约束",
                         onModelSelect = viewModel::setTranslatorModel,
                         onUseCustomPromptChange = viewModel::setTranslatorPromptEnabled,
                         onCustomPromptChange = viewModel::setTranslatorPrompt,
                         onDismiss = { showTranslatorPromptEditor = false },
+                    )
+                }
+
+                if (showExplainPromptEditor) {
+                    TranslatorPromptDialog(
+                        title = "B 站 AI 解释设置",
+                        model = settings.translator.model,
+                        useCustomPrompt = settings.translator.useExplainPrompt,
+                        customPrompt = settings.translator.explainPrompt,
+                        promptLabel = "AI 解释提示词",
+                        promptHint = "例如：用中文详细解释词源和例句；补充考研高频搭配",
+                        onModelSelect = viewModel::setTranslatorModel,
+                        onUseCustomPromptChange = viewModel::setTranslatorExplainPromptEnabled,
+                        onCustomPromptChange = viewModel::setTranslatorExplainPrompt,
+                        onDismiss = { showExplainPromptEditor = false },
+                    )
+                }
+
+                if (showMeaningPromptEditor) {
+                    TranslatorPromptDialog(
+                        title = "释义提示词设置",
+                        model = settings.translator.model,
+                        useCustomPrompt = settings.translator.useMeaningPrompt,
+                        customPrompt = settings.translator.meaningPrompt,
+                        promptLabel = "释义提示词",
+                        promptHint = "影响 AI 生成释义（meaning）；输入后自动启用",
+                        onModelSelect = viewModel::setTranslatorModel,
+                        onUseCustomPromptChange = viewModel::setMeaningPromptEnabled,
+                        onCustomPromptChange = viewModel::setMeaningPrompt,
+                        onDismiss = { showMeaningPromptEditor = false },
+                    )
+                }
+
+                if (showNotePromptEditor) {
+                    TranslatorPromptDialog(
+                        title = "笔记提示词设置",
+                        model = settings.translator.model,
+                        useCustomPrompt = settings.translator.useNotePrompt,
+                        customPrompt = settings.translator.notePrompt,
+                        promptLabel = "笔记提示词",
+                        promptHint = "影响 AI 生成笔记（note）；输入后自动启用",
+                        onModelSelect = viewModel::setTranslatorModel,
+                        onUseCustomPromptChange = viewModel::setNotePromptEnabled,
+                        onCustomPromptChange = viewModel::setNotePrompt,
+                        onDismiss = { showNotePromptEditor = false },
                     )
                 }
             }
@@ -697,9 +910,12 @@ fun WordPage(
 
 @Composable
 private fun TranslatorPromptDialog(
+    title: String,
     model: String,
     useCustomPrompt: Boolean,
     customPrompt: String,
+    promptLabel: String,
+    promptHint: String,
     onModelSelect: (String) -> Unit,
     onUseCustomPromptChange: (Boolean) -> Unit,
     onCustomPromptChange: (String) -> Unit,
@@ -707,7 +923,7 @@ private fun TranslatorPromptDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("B 站翻译设置") },
+        title = { Text(title) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -732,8 +948,7 @@ private fun TranslatorPromptDialog(
                 }
                 SettingSwitchRow(
                     title = "使用自定义提示词",
-                    description = "开启后，下方内容会以最高优先级发送给翻译模型；" +
-                        "同时影响短释义和 AI 解释",
+                    description = "开启后，下方内容会以最高优先级发送给翻译模型",
                     checked = useCustomPrompt,
                     onCheckedChange = onUseCustomPromptChange,
                 )
@@ -746,16 +961,8 @@ private fun TranslatorPromptDialog(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("自定义提示词") },
-                    supportingText = {
-                        Text(
-                            if (useCustomPrompt) {
-                                "已启用：会覆盖默认的短释义格式约束"
-                            } else {
-                                "输入内容后会自动启用；也可以手动打开上方开关"
-                            },
-                        )
-                    },
+                    label = { Text(promptLabel) },
+                    supportingText = { Text(promptHint) },
                     minLines = 3,
                     maxLines = 6,
                 )

@@ -352,6 +352,38 @@ class SubjectRepository(
         writePackLocked(type, fileName, pack.copy(words = newWords))
         true
     }
+    
+    suspend fun setMeaning(
+    type: String,
+    fileName: String,
+    wordIndex: Int,
+    text: String,
+): Boolean = mutex.withLock {
+    val pack = runCatching { loadPack(type, fileName) }.getOrNull() ?: return@withLock false
+    if (wordIndex !in pack.words.indices) return@withLock false
+    val newWords = pack.words.toMutableList()
+    newWords[wordIndex] = newWords[wordIndex].copy(
+        meaning = text.trim().takeIf { it.isNotEmpty() },
+    )
+    writePackLocked(type, fileName, pack.copy(words = newWords))
+    true
+}
+
+suspend fun setNote(
+    type: String,
+    fileName: String,
+    wordIndex: Int,
+    text: String,
+): Boolean = mutex.withLock {
+    val pack = runCatching { loadPack(type, fileName) }.getOrNull() ?: return@withLock false
+    if (wordIndex !in pack.words.indices) return@withLock false
+    val newWords = pack.words.toMutableList()
+    newWords[wordIndex] = newWords[wordIndex].copy(
+        note = text.trim().takeIf { it.isNotEmpty() },
+    )
+    writePackLocked(type, fileName, pack.copy(words = newWords))
+    true
+}
 
     suspend fun deleteDeck(type: String, fileName: String): Result<Unit> = runCatching {
         mutex.withLock {

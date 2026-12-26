@@ -42,6 +42,10 @@ data class WordUiState(
     val meaningTranslation: String? = null,
     val meaningWordStreaming: String? = null,
     val explanationStreaming: String? = null,
+    val meaningGenerating: Boolean = false,
+    val meaningStreaming: String? = null,
+    val noteGenerating: Boolean = false,
+    val noteStreaming: String? = null,
 )
 
 class WordViewModel(
@@ -234,6 +238,119 @@ class WordViewModel(
         }
     }
 
+    fun generateMeaning() {
+        val word = _uiState.value.word ?: return
+        if (_uiState.value.meaningGenerating) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(meaningGenerating = true, meaningStreaming = "", error = null)
+            }
+            val builder = StringBuilder()
+            translator.generateMeaning(
+                word = word.word,
+                existingMeaning = word.meaning,
+                settings = settingsRepository.settings.value.translator,
+                onDelta = { delta ->
+                    builder.append(delta)
+                    val snapshot = builder.toString()
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(meaningStreaming = snapshot)
+                        } else {
+                            state
+                        }
+                    }
+                },
+            ).onSuccess { text ->
+                val saved = subjectRepository.setMeaning(type, fileName, wordIndex, text)
+                _uiState.update { state ->
+                    if (state.word?.word == word.word) {
+                        if (saved) {
+                            state.copy(
+                                word = state.word.copy(meaning = text),
+                                meaningStreaming = null,
+                                meaningTranslation = null,
+                            )
+                        } else {
+                            state.copy(
+                                meaningStreaming = null,
+                                error = "释义写入失败",
+                            )
+                        }
+                    } else {
+                        state.copy(meaningStreaming = null)
+                    }
+                }
+            }.onFailure { throwable ->
+                _uiState.update {
+                    it.copy(
+                        meaningStreaming = null,
+                        error = "生成释义失败：${throwable.readableMessage()}",
+                    )
+                }
+            }
+            _uiState.update {
+                it.copy(meaningGenerating = false, meaningStreaming = null)
+            }
+        }
+    }
+
+    fun generateNote() {
+        val word = _uiState.value.word ?: return
+        if (_uiState.value.noteGenerating) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(noteGenerating = true, noteStreaming = "", error = null)
+            }
+            val builder = StringBuilder()
+            translator.generateNote(
+                word = word.word,
+                meaning = word.meaning,
+                settings = settingsRepository.settings.value.translator,
+                onDelta = { delta ->
+                    builder.append(delta)
+                    val snapshot = builder.toString()
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(noteStreaming = snapshot)
+                        } else {
+                            state
+                        }
+                    }
+                },
+            ).onSuccess { text ->
+                val saved = subjectRepository.setNote(type, fileName, wordIndex, text)
+                _uiState.update { state ->
+                    if (state.word?.word == word.word) {
+                        if (saved) {
+                            state.copy(
+                                word = state.word.copy(note = text),
+                                noteStreaming = null,
+                            )
+                        } else {
+                            state.copy(
+                                noteStreaming = null,
+                                error = "笔记写入失败",
+                            )
+                        }
+                    } else {
+                        state.copy(noteStreaming = null)
+                    }
+                }
+            }.onFailure { throwable ->
+                _uiState.update {
+                    it.copy(
+                        noteStreaming = null,
+                        error = "生成笔记失败：${throwable.readableMessage()}",
+                    )
+                }
+            }
+            _uiState.update {
+                it.copy(noteGenerating = false, noteStreaming = null)
+            }
+        }
+    }
+
     fun explain() {
         if (_uiState.value.explaining) return
         val word = _uiState.value.word
@@ -300,6 +417,7 @@ class WordViewModel(
             translator.explainWord(
                 word = word.word,
                 meaning = word.meaning,
+                note = word.note,
                 settings = settings.translator,
                 onDelta = { delta ->
                     builder.append(delta)
@@ -447,6 +565,30 @@ class WordViewModel(
     fun setTranslatorExplainPromptEnabled(enabled: Boolean) {
         settingsRepository.update {
             it.copy(translator = it.translator.copy(useExplainPrompt = enabled))
+        }
+    }
+
+    fun setMeaningPrompt(text: String) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(meaningPrompt = text))
+        }
+    }
+
+    fun setMeaningPromptEnabled(enabled: Boolean) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(useMeaningPrompt = enabled))
+        }
+    }
+
+    fun setNotePrompt(text: String) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(notePrompt = text))
+        }
+    }
+
+    fun setNotePromptEnabled(enabled: Boolean) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(useNotePrompt = enabled))
         }
     }
 }
