@@ -329,7 +329,6 @@ fun SettingsPage(
                 }
             }
 
-            // 短释义（meaning-word）
             Text(
                 text = "单词短释义（meaning-word）",
                 style = MaterialTheme.typography.labelLarge,
@@ -368,7 +367,6 @@ fun SettingsPage(
                 maxLines = 5,
             )
 
-            // 释义（meaning）
             Text(
                 text = "单词释义（meaning）",
                 style = MaterialTheme.typography.labelLarge,
@@ -407,7 +405,6 @@ fun SettingsPage(
                 maxLines = 5,
             )
 
-            // 笔记（note）
             Text(
                 text = "学习笔记（note）",
                 style = MaterialTheme.typography.labelLarge,
@@ -446,7 +443,44 @@ fun SettingsPage(
                 maxLines = 5,
             )
 
-            // AI 解释（B 站翻译模式）
+            Text(
+                text = "语法笔记（grammarNote）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SettingSwitchRow(
+                title = "使用自定义提示词",
+                description = "影响语法笔记页里由 AI 生成的 grammarNote",
+                checked = settings.translator.useGrammarPrompt,
+                onCheckedChange = { checked ->
+                    viewModel.update {
+                        it.copy(translator = it.translator.copy(useGrammarPrompt = checked))
+                    }
+                },
+            )
+            OutlinedTextField(
+                value = settings.translator.grammarPrompt,
+                onValueChange = { value ->
+                    viewModel.update {
+                        it.copy(
+                            translator = it.translator.copy(
+                                grammarPrompt = value,
+                                useGrammarPrompt = if (value.isNotBlank()) {
+                                    true
+                                } else {
+                                    it.translator.useGrammarPrompt
+                                },
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("语法笔记提示词") },
+                supportingText = { Text("例如：重点说明时态用法、句型搭配和易错点") },
+                minLines = 2,
+                maxLines = 5,
+            )
+
             Text(
                 text = "AI 解释（B 站翻译模式）",
                 style = MaterialTheme.typography.labelLarge,

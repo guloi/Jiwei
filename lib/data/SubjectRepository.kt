@@ -385,6 +385,22 @@ suspend fun setNote(
     true
 }
 
+suspend fun setGrammarNote(
+    type: String,
+    fileName: String,
+    wordIndex: Int,
+    text: String,
+): Boolean = mutex.withLock {
+    val pack = runCatching { loadPack(type, fileName) }.getOrNull() ?: return@withLock false
+    if (wordIndex !in pack.words.indices) return@withLock false
+    val newWords = pack.words.toMutableList()
+    newWords[wordIndex] = newWords[wordIndex].copy(
+        grammarNote = text.trim().takeIf { it.isNotEmpty() },
+    )
+    writePackLocked(type, fileName, pack.copy(words = newWords))
+    true
+}
+
     suspend fun deleteDeck(type: String, fileName: String): Result<Unit> = runCatching {
         mutex.withLock {
             val library = _library.value ?: error("科目数据尚未加载")

@@ -14,6 +14,7 @@ data class WordEntry(
     val aiDiagram: String? = null,
     @SerialName("meaning-word")
     val meaningWord: String? = null,
+    val grammarNote: String? = null,
 )
 
 @Serializable

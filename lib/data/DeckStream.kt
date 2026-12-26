@@ -10,13 +10,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.InputStreamReader
 
-/**
- * 词集 JSON 的流式读取：
- *   - 索引构建只保留单词名，不把完整单词内容留在内存；
- *   - 单词页每次只解析窗口内的 80 个词条。
- *
- * 内部的词集文件都由 SubjectParser 规范化过，words 一定是数组。
- */
 object DeckStream {
 
     suspend fun readIndex(file: File, fallbackName: String): DeckIndex = withContext(Dispatchers.IO) {
@@ -103,10 +96,6 @@ object DeckStream {
         )
     }
 
-    /**
-     * 读取 [start, start + count) 范围的词条。只解析窗口内的对象；
-     * 前面的词条用 skipValue 跳过，内存中最多保留 [count] 个 WordEntry。
-     */
     suspend fun readWindow(file: File, start: Int, count: Int): List<WordEntry> =
         withContext(Dispatchers.IO) {
             if (start < 0 || count <= 0) return@withContext emptyList()
@@ -138,7 +127,6 @@ object DeckStream {
     private fun openReader(file: File): JsonReader =
         JsonReader(InputStreamReader(FileInputStream(file), Charsets.UTF_8))
 
-    /** 只读取索引需要的 word 与 meaning，其余字段直接跳过。 */
     private fun readIndexedWord(reader: JsonReader): Pair<String, String?>? {
         var word: String? = null
         var meaning: String? = null
@@ -163,7 +151,6 @@ object DeckStream {
         return finalWord to (meaning ?: translation ?: definition)
     }
 
-    /** 读取一个完整 word 条目（规范化后的内部文件里 aiDiagram 是字符串）。 */
     private fun parseWordEntry(reader: JsonReader): WordEntry? {
         if (reader.peek() == JsonToken.STRING) {
             val word = reader.nextString().trim()
@@ -189,6 +176,7 @@ object DeckStream {
         var aiDiagram: String? = null
         var diagram: String? = null
         var meaningWord: String? = null
+        var grammarNote: String? = null
 
         reader.beginObject()
         while (reader.hasNext()) {
@@ -222,6 +210,16 @@ object DeckStream {
 
                 "meaningWord" -> meaningWord =
                     readString(reader)?.trim()?.takeIf { it.isNotEmpty() }
+
+                "grammarNote" -> grammarNote =
+                    readString(reader)?.trim()?.takeIf { it.isNotEmpty() }
+
+                "grammar-note" -> grammarNote =
+                    readString(reader)?.trim()?.takeIf { it.isNotEmpty() }
+
+                "grammar" -> grammarNote =
+                    readString(reader)?.trim()?.takeIf { it.isNotEmpty() }
+
                 else -> reader.skipValue()
             }
         }
@@ -237,6 +235,7 @@ object DeckStream {
             aiExplanation = aiExplanation ?: explanation,
             aiDiagram = aiDiagram ?: diagram,
             meaningWord = meaningWord,
+            grammarNote = grammarNote,
         )
     }
 

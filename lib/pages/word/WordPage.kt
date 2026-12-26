@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -87,6 +88,7 @@ import com.kus.jiwei.model.AiAnswerMode
 import com.kus.jiwei.model.AiExplainSource
 import com.kus.jiwei.model.DiagramSpec
 import com.kus.jiwei.model.ExplanationMode
+import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.network.BilibiliTranslator
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.ExplanationModeSelector
@@ -148,9 +150,48 @@ fun WordPage(
     var showNotePromptEditor by rememberSaveable(type, fileName, wordIndex) {
         mutableStateOf(false)
     }
+    var showGrammarPromptEditor by rememberSaveable(type, fileName, wordIndex) {
+        mutableStateOf(false)
+    }
+    var showGrammarPage by rememberSaveable(type, fileName, wordIndex) {
+        mutableStateOf(false)
+    }
+
+    BackHandler(enabled = showGrammarPage) {
+        showGrammarPage = false
+    }
 
     LaunchedEffect(settings.ai.baseUrl, settings.ai.apiKey) {
         viewModel.refreshBalance(force = false)
+    }
+
+    val currentWord = state.word
+    if (showGrammarPage && currentWord != null) {
+        GrammarNotePage(
+            word = currentWord,
+            generating = state.grammarGenerating,
+            streamingText = state.grammarStreaming,
+            grammarPromptActive = settings.translator.useGrammarPrompt &&
+                settings.translator.grammarPrompt.isNotBlank(),
+            onBack = { showGrammarPage = false },
+            onGenerate = viewModel::generateGrammarNote,
+            onEditPrompt = { showGrammarPromptEditor = true },
+        )
+        if (showGrammarPromptEditor) {
+            TranslatorPromptDialog(
+                title = "语法笔记提示词设置",
+                model = settings.translator.model,
+                useCustomPrompt = settings.translator.useGrammarPrompt,
+                customPrompt = settings.translator.grammarPrompt,
+                promptLabel = "语法笔记提示词",
+                promptHint = "例如：重点说明时态用法、句型搭配和易错点；输入后自动启用",
+                onModelSelect = viewModel::setTranslatorModel,
+                onUseCustomPromptChange = viewModel::setGrammarPromptEnabled,
+                onCustomPromptChange = viewModel::setGrammarPrompt,
+                onDismiss = { showGrammarPromptEditor = false },
+            )
+        }
+        return
     }
 
     Scaffold(
@@ -273,6 +314,8 @@ fun WordPage(
                     settings.translator.meaningPrompt.isNotBlank()
                 val notePromptActive = settings.translator.useNotePrompt &&
                     settings.translator.notePrompt.isNotBlank()
+                val grammarPromptActive = settings.translator.useGrammarPrompt &&
+                    settings.translator.grammarPrompt.isNotBlank()
 
                 val meaningDisplay = state.meaningStreaming
                     ?.takeIf { it.isNotEmpty() }
@@ -334,6 +377,7 @@ fun WordPage(
                             onSpeak = viewModel::speak,
                             onStartDictation = if (!dictationActive) ::startDictation else null,
                             onRetranslateMeaningWord = viewModel::retranslateMeaningWord,
+                            onOpenGrammarNote = { showGrammarPage = true },
                         )
                     }
 
@@ -583,6 +627,30 @@ fun WordPage(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (!hideDetails) {
+                        WordSection(
+                            title = "语法笔记",
+                            trailing = {
+                                OutlinedButton(onClick = { showGrammarPage = true }) {
+                                    Text("打开语法笔记页")
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = word.grammarNote
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { if (it.length > 120) it.take(120) + "…" else it }
+                                    ?: "还没有语法笔记，进入语法笔记页可以用 AI 生成。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (word.grammarNote.isNullOrBlank()) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
                         }
                     }
 
@@ -903,6 +971,197 @@ fun WordPage(
                         onDismiss = { showNotePromptEditor = false },
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GrammarNotePage(
+    word: WordEntry,
+    generating: Boolean,
+    streamingText: String?,
+    grammarPromptActive: Boolean,
+    onBack: () -> Unit,
+    onGenerate: () -> Unit,
+    onEditPrompt: () -> Unit,
+) {
+    val displayText = streamingText
+        ?.takeIf { it.isNotEmpty() }
+        ?: word.grammarNote
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "语法笔记 · ${word.word}",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "返回",
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onEditPrompt) {
+                        Text(
+                            if (grammarPromptActive) "提示词·已启用" else "提示词",
+                        )
+                    }
+                    TextButton(
+                        onClick = onGenerate,
+                        enabled = !generating,
+                    ) {
+                        Text(if (generating) "生成中…" else if (displayText.isNullOrBlank()) "生成" else "重新生成")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = word.word,
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (!word.phonetic.isNullOrBlank()) {
+                        Text(
+                            text = word.phonetic,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
+                        )
+                    }
+                    val summary = word.meaningWord?.takeIf { it.isNotBlank() }
+                        ?: word.meaning?.takeIf { it.isNotBlank() }
+                    if (!summary.isNullOrBlank()) {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = bouncySizeSpring()),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "语法笔记",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (generating) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "生成中…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    when {
+                        !displayText.isNullOrBlank() -> {
+                            SelectionContainer {
+                                Text(
+                                    text = displayText,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                            }
+                        }
+
+                        generating -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = "正在生成语法笔记…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Text(
+                                text = "还没有语法笔记。点击右上角「生成」，用 B 站翻译模型生成词性、句型、搭配和易错点说明。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onGenerate,
+                enabled = !generating,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        generating -> "正在生成…"
+                        displayText.isNullOrBlank() -> "AI 生成语法笔记"
+                        else -> "重新生成语法笔记"
+                    },
+                )
             }
         }
     }
@@ -1234,6 +1493,7 @@ private fun WordHero(
     onSpeak: () -> Unit,
     onStartDictation: (() -> Unit)?,
     onRetranslateMeaningWord: (() -> Unit)? = null,
+    onOpenGrammarNote: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -1320,7 +1580,10 @@ private fun WordHero(
                 )
             }
             Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FilledTonalButton(
                     onClick = onSpeak,
                     enabled = !speaking,
@@ -1344,6 +1607,11 @@ private fun WordHero(
                 if (onStartDictation != null) {
                     OutlinedButton(onClick = onStartDictation) {
                         Text("默写")
+                    }
+                }
+                if (onOpenGrammarNote != null) {
+                    OutlinedButton(onClick = onOpenGrammarNote) {
+                        Text("语法笔记")
                     }
                 }
             }

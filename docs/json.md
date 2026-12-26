@@ -77,6 +77,7 @@ Jiwei 的英语词集数据全部来自外部 JSON。应用内置的解析器只
 | `aiExplanation` | 否 | AI 解释；也接受 `explanation`。 |
 | `aiDiagram` | 否 | AI 示意图 JSON；也接受 `diagram`。格式见 [示意图格式](/diagram)。 |
 | `meaning-word` | 否 | 单词本身的中文短释义，含词性和常用词义（如 `v. 申请；应用`）；单词页自动生成并保存，不修改 `meaning`。也接受 `meaningWord`。 |
+| `grammarNote` | 否 | 语法笔记；也接受 grammar-note、grammar。可在语法笔记页由 AI 生成并写回。|
 
 不在表里的字段会被解析器忽略，不会报错。文件编码必须是 UTF-8。
 
@@ -146,6 +147,8 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "model": "Index-Translate-35B-A3B",
     "customPrompt": "",
     "useCustomPrompt": false
+    "grammarPrompt": "",
+    "useGrammarPrompt": false
   },
   "ai": {
     "baseUrl": "",

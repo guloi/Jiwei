@@ -46,6 +46,8 @@ data class WordUiState(
     val meaningStreaming: String? = null,
     val noteGenerating: Boolean = false,
     val noteStreaming: String? = null,
+    val grammarGenerating: Boolean = false,
+    val grammarStreaming: String? = null,
 )
 
 class WordViewModel(
@@ -351,6 +353,63 @@ class WordViewModel(
         }
     }
 
+    fun generateGrammarNote() {
+        val word = _uiState.value.word ?: return
+        if (_uiState.value.grammarGenerating) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(grammarGenerating = true, grammarStreaming = "", error = null)
+            }
+            val builder = StringBuilder()
+            translator.generateGrammarNote(
+                word = word.word,
+                meaning = word.meaning,
+                note = word.note,
+                settings = settingsRepository.settings.value.translator,
+                onDelta = { delta ->
+                    builder.append(delta)
+                    val snapshot = builder.toString()
+                    _uiState.update { state ->
+                        if (state.word?.word == word.word) {
+                            state.copy(grammarStreaming = snapshot)
+                        } else {
+                            state
+                        }
+                    }
+                },
+            ).onSuccess { text ->
+                val saved = subjectRepository.setGrammarNote(type, fileName, wordIndex, text)
+                _uiState.update { state ->
+                    if (state.word?.word == word.word) {
+                        if (saved) {
+                            state.copy(
+                                word = state.word.copy(grammarNote = text),
+                                grammarStreaming = null,
+                            )
+                        } else {
+                            state.copy(
+                                grammarStreaming = null,
+                                error = "语法笔记写入失败",
+                            )
+                        }
+                    } else {
+                        state.copy(grammarStreaming = null)
+                    }
+                }
+            }.onFailure { throwable ->
+                _uiState.update {
+                    it.copy(
+                        grammarStreaming = null,
+                        error = "生成语法笔记失败：${throwable.readableMessage()}",
+                    )
+                }
+            }
+            _uiState.update {
+                it.copy(grammarGenerating = false, grammarStreaming = null)
+            }
+        }
+    }
+
     fun explain() {
         if (_uiState.value.explaining) return
         val word = _uiState.value.word
@@ -589,6 +648,18 @@ class WordViewModel(
     fun setNotePromptEnabled(enabled: Boolean) {
         settingsRepository.update {
             it.copy(translator = it.translator.copy(useNotePrompt = enabled))
+        }
+    }
+
+    fun setGrammarPrompt(text: String) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(grammarPrompt = text))
+        }
+    }
+
+    fun setGrammarPromptEnabled(enabled: Boolean) {
+        settingsRepository.update {
+            it.copy(translator = it.translator.copy(useGrammarPrompt = enabled))
         }
     }
 }

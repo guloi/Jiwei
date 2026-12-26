@@ -33,6 +33,9 @@ data class TranslatorSettings(
     // 学习笔记 note
     val notePrompt: String = "",
     val useNotePrompt: Boolean = false,
+    // 语法笔记 grammarNote
+    val grammarPrompt: String = "",
+    val useGrammarPrompt: Boolean = false,
 )
 
 const val DEFAULT_TRANSLATOR_MODEL = "Index-Translate-35B-A3B"

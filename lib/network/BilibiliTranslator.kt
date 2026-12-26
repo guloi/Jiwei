@@ -89,7 +89,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         ).getOrThrow().trim()
     }
 
-    /** 生成单词短释义 meaning-word。使用 translator.customPrompt / useCustomPrompt。 */
     suspend fun translateWordMeaning(
         word: String,
         settings: TranslatorSettings,
@@ -140,7 +139,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         }
     }
 
-    /** 生成单词释义 meaning。使用 translator.meaningPrompt / useMeaningPrompt。 */
     suspend fun generateMeaning(
         word: String,
         existingMeaning: String?,
@@ -202,7 +200,6 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         ).getOrThrow().trim()
     }
 
-    /** 生成学习笔记 note。使用 translator.notePrompt / useNotePrompt。 */
     suspend fun generateNote(
         word: String,
         meaning: String?,
@@ -264,7 +261,83 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         ).getOrThrow().trim()
     }
 
-    /** 用 B 站免费模型生成纯文本 AI 解释。使用 translator.explainPrompt / useExplainPrompt。 */
+    /**
+     * 生成语法笔记 grammarNote。使用 translator.grammarPrompt / useGrammarPrompt。
+     */
+    suspend fun generateGrammarNote(
+        word: String,
+        meaning: String?,
+        note: String?,
+        settings: TranslatorSettings,
+        onDelta: (String) -> Unit = {},
+    ): Result<String> = runCatching {
+        val safeWord = word.trim()
+        if (safeWord.isEmpty()) error("找不到单词")
+        val target = targetLanguageName(settings.targetLanguage)
+        val custom = settings.grammarPrompt.trim()
+        val useCustom = settings.useGrammarPrompt && custom.isNotEmpty()
+
+        val prompt = if (useCustom) {
+            buildString {
+                append("请为英语单词 \"")
+                append(safeWord)
+                append("\" 生成语法笔记（")
+                append(target)
+                append("）。\n")
+                if (!meaning.isNullOrBlank()) {
+                    append("词义参考：")
+                    append(meaning)
+                    append("\n")
+                }
+                if (!note.isNullOrBlank()) {
+                    append("已有学习笔记：")
+                    append(note)
+                    append("\n")
+                }
+                append("\n【用户自定义要求（最高优先级，必须严格遵守）】\n")
+                append(custom)
+                append("\n\n【补充说明】\n")
+                append("- 只输出语法笔记文本，不要解释你如何理解要求\n")
+                append("- 不要输出 Markdown 代码块或额外说明\n")
+                append("- 如果与默认格式冲突，以用户要求为准\n")
+            }
+        } else {
+            buildString {
+                append("请为英语单词 \"")
+                append(safeWord)
+                append("\" 生成语法笔记（")
+                append(target)
+                append("）。\n")
+                if (!meaning.isNullOrBlank()) {
+                    append("词义参考：")
+                    append(meaning)
+                    append("\n")
+                }
+                if (!note.isNullOrBlank()) {
+                    append("已有学习笔记：")
+                    append(note)
+                    append("\n")
+                }
+                append("要求：\n")
+                append("- 说明词性、常见句法功能（如作主语/宾语/定语等）\n")
+                append("- 列出常见固定搭配、句型、时态或语态用法\n")
+                append("- 指出常见易错点或与近义词的用法区别\n")
+                append("- 简洁实用，分条或分段说明，控制在 150 字以内\n")
+                append("- 只输出语法笔记正文，不要 Markdown 标题符号、不要代码块、不要额外说明\n")
+            }
+        }
+
+        completeStream(
+            prompt = prompt,
+            maxTokens = if (useCustom) CUSTOM_GRAMMAR_MAX_TOKENS else GRAMMAR_GEN_MAX_TOKENS,
+            model = settings.model,
+            temperature = 0.35,
+            frequencyPenalty = 0.3,
+            presencePenalty = 0.2,
+            onDelta = onDelta,
+        ).getOrThrow().trim()
+    }
+
     suspend fun explainWord(
         word: String,
         meaning: String?,
@@ -571,7 +644,9 @@ class BilibiliTranslator(private val client: OkHttpClient) {
         private const val MEANING_WORD_MAX_TOKENS = 96
         private const val MEANING_GEN_MAX_TOKENS = 256
         private const val NOTE_GEN_MAX_TOKENS = 384
+        private const val GRAMMAR_GEN_MAX_TOKENS = 512
         private const val CUSTOM_GEN_MAX_TOKENS = 512
+        private const val CUSTOM_GRAMMAR_MAX_TOKENS = 1024
         private const val SINGLE_MAX_TOKENS = 512
         private const val EXPLAIN_MAX_TOKENS = 1024
         private const val BATCH_MAX_TOKENS = 1024
