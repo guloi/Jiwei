@@ -30,13 +30,13 @@ features:
   - title: 书签
     details: 单词页右上角收藏；词集页和搜索页可以查看、移除书签，书签单独保存在本机 JSON。
   - title: 翻译与单词释义
-    details: 用 B 站 Index-Translate 免费接口；自动生成单词旁的中文短释义 meaning-word（含词性和常用词义），不改原 meaning；释义卡片可按需翻译原文。
+    details: 用 B 站 Index-Translate 免费接口，可选 35B/9B/2B 模型并填写自定义提示词；自动生成单词旁的中文短释义 meaning-word（含词性和常用词义），不改原 meaning；释义卡片可按需翻译原文。
   - title: 继续与默写
     details: 记下每个词集最后位置，词集页“继续”；单词页还有“默写”模式检查拼写。
   - title: Edge 朗读
     details: 单词页一键调用微软 Edge TTS 免费接口，无需 API Key；设置里可选常用音色。
   - title: AI 解释
-    details: 简略/详细/自定义风格；AI 可用函数和文字标注输出示意图；可切换 DeepSeek 客户端跳转。
+    details: 来源可选自己的 API 或 B 站免费翻译；支持简略/详细/自定义风格；API 模式可用函数和文字标注输出示意图；可切换 DeepSeek 客户端跳转。
   - title: AI 余额
     details: 单词页自动显示 DeepSeek / OpenRouter 余额，点按可刷新。
   - title: Material 3 Expressive
@@ -57,7 +57,7 @@ Jiwei 是一个本地的英语学习工具，不做账号、不做云同步，�
 1. 在首页点右下角 **导入 JSON**，选择一份英语词集文件，或填写 http/https 链接从 URL 导入。
 2. 首页会出现英语词集；点进去可以看到每份词集和词条。
 3. 词集页每次按 80 个词条加载；打开单词时如果缺少 `meaning-word`，会自动用 B 站免费翻译生成带词性和常用词义的中文短释义。
-4. 点进单词页，可以翻译、朗读、默写，也可以选择 API 或 DeepSeek 客户端让 AI 解释。
+4. 点进单词页，可以翻译、朗读、默写，也可以选择自己的 API 或 B 站翻译让 AI 解释。
 
 ## 数据在哪
 

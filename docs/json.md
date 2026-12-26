@@ -142,7 +142,10 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "haptic_feedback": true
   },
   "translator": {
-    "targetLanguage": "zh-Hans"
+    "targetLanguage": "zh-Hans",
+    "model": "Index-Translate-35B-A3B",
+    "customPrompt": "",
+    "useCustomPrompt": false
   },
   "ai": {
     "baseUrl": "",
@@ -151,7 +154,8 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "systemPrompt": "默认提示词",
     "explanationMode": "DETAILED",
     "customPrompt": "",
-    "answerMode": "API"
+    "answerMode": "API",
+    "explainSource": "API"
   },
   "speech": {
     "voice": ""
@@ -161,11 +165,17 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 
 设置页导出的就是这个结构；导入时未知字段会被忽略，缺失字段回退到默认值。
 
+- `translator.model` 是 B 站翻译使用的模型 ID，默认 `Index-Translate-35B-A3B`；
+  可选 `Index-Translate-9B`、`Index-Translate-2B`。
+- `translator.customPrompt` 是附加提示词，`useCustomPrompt` 为 true 时才会作为
+  system 消息发给翻译模型；它只影响 `meaning-word` 的生成和 B 站翻译模式下的 AI 解释。
 - `ai.baseUrl`、`ai.model` 不再有默认值；加载旧设置时，如果仍是旧版默认的
   `https://api.openai.com/v1` 和 `gpt-4o-mini`，会被清空。
 - `ai.explanationMode` 可以是 `BRIEF`、`DETAILED`、`CUSTOM`。
 - `ai.answerMode` 可以是 `API`、`CLIENT`。
 - `ai.customPrompt` 是选择“自定义”风格时追加的要求。
+- `ai.explainSource` 可以是 `API`、`BILIBILI`；`BILIBILI` 表示 AI 解释走 B 站翻译
+  免费接口，不生成示意图。
 - `customAccent` 是自定义强调色的 ARGB 数值，用于“强调色预设 → 自定义”。
 - `appearance` 里的 `bouncePercent`、`pressPercent`、`switchBouncePercent` 分别是
   回弹 / 按压 / 开关弹动滑杆的百分比；其余字段控制底栏和页面动画。
