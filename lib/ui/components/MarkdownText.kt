@@ -51,6 +51,7 @@ private data class MdColors(
     val inlineCodeText: Color,
     val tableHeaderBg: Color,
     val tableBg: Color,
+    val tableBorder: Color,
     val quoteBg: Color,
     val jsonKey: Color,
     val jsonString: Color,
@@ -119,6 +120,7 @@ private fun rememberMdColors(): MdColors {
             inlineCodeText = inlineCodeText,
             tableHeaderBg = tableHeaderBg,
             tableBg = tableBg,
+            tableBorder = tableBorder,
             quoteBg = quoteBg,
             jsonKey = if (isDark) Color(0xFF8AB4F8) else Color(0xFF2B5B9E),
             jsonString = if (isDark) Color(0xFF81C995) else Color(0xFF234E2B),
@@ -177,7 +179,6 @@ private fun HeadingBlock(
         }
 
         2 -> {
-            // 截图风格：左侧圆角绿色竖条 + 粗体标题
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 6.dp),
@@ -247,7 +248,6 @@ private fun CodeBlockView(
     block: MdBlock.CodeBlock,
     colors: MdColors,
 ) {
-    // jiwei-diagram 由 FunctionDiagram 单独渲染，这里跳过避免重复显示原始 JSON
     if (block.lang.equals("jiwei-diagram", ignoreCase = true)) return
 
     val highlighted = remember(block.code, block.lang, colors) {
@@ -403,7 +403,6 @@ private fun TableBlockView(
             .border(borderStroke, shape),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 表头
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,7 +432,6 @@ private fun TableBlockView(
                 }
             }
 
-            // 数据行
             block.rows.forEach { row ->
                 Box(
                     modifier = Modifier
@@ -516,7 +514,6 @@ private fun computeColumnWeights(table: MdBlock.Table, colCount: Int): List<Floa
         }
         weights[c] = maxLen.coerceIn(3f, 28f)
     }
-    // 如果某列特别短（如“必填”），但其他列很长，保持窄列不坍塌
     val total = weights.sum().coerceAtLeast(1f)
     return weights.map { (it / total * colCount).coerceIn(0.65f, 3.5f) }
 }
@@ -561,14 +558,12 @@ private fun parseInlineInto(
     while (i < end) {
         val c = text[i]
 
-        // 转义
         if (c == '\\' && i + 1 < end && text[i + 1] in "\\`*_{}[]()#+-.!~|>") {
             plain.append(text[i + 1])
             i += 2
             continue
         }
 
-        // 行内代码 `code`
         if (c == '`') {
             val close = text.indexOf('`', i + 1)
             if (close in (i + 1) until end) {
@@ -590,7 +585,6 @@ private fun parseInlineInto(
             }
         }
 
-        // 粗体+斜体 ***text***
         if (
             c == '*' &&
             i + 2 < end &&
@@ -612,7 +606,6 @@ private fun parseInlineInto(
             }
         }
 
-        // 粗体 **text** 或 __text__
         if ((c == '*' || c == '_') && i + 1 < end && text[i + 1] == c) {
             val marker = text.substring(i, i + 2)
             val close = text.indexOf(marker, i + 2)
@@ -627,7 +620,6 @@ private fun parseInlineInto(
             }
         }
 
-        // 删除线 ~~text~~
         if (c == '~' && i + 1 < end && text[i + 1] == '~') {
             val close = text.indexOf("~~", i + 2)
             if (close in (i + 2)..end) {
@@ -641,7 +633,6 @@ private fun parseInlineInto(
             }
         }
 
-        // 斜体 *text* 或 _text_
         if (c == '*' || c == '_') {
             val prevIsBoundary = if (c == '_' && i > start) {
                 !text[i - 1].isLetterOrDigit()
@@ -666,7 +657,6 @@ private fun parseInlineInto(
             }
         }
 
-        // 图片 ![alt](url) —— 纯原生样式占位
         if (c == '!' && i + 1 < end && text[i + 1] == '[') {
             val closeBracket = text.indexOf(']', i + 2)
             if (
@@ -694,7 +684,6 @@ private fun parseInlineInto(
             }
         }
 
-        // 链接 [text](url)
         if (c == '[') {
             val closeBracket = text.indexOf(']', i + 1)
             if (
@@ -724,8 +713,6 @@ private fun parseInlineInto(
     }
     flushPlain()
 }
-
-// ---------------- 代码块语法高亮 ----------------
 
 private fun highlightCode(
     code: String,
@@ -769,7 +756,6 @@ private fun highlightCodeLine(
     while (i < n) {
         val c = line[i]
 
-        // 注释 // 或 #
         if (
             (c == '/' && i + 1 < n && line[i + 1] == '/') ||
             (c == '#' && (i == 0 || line[i - 1].isWhitespace()))
@@ -781,7 +767,6 @@ private fun highlightCodeLine(
             return
         }
 
-        // 字符串 "..."
         if (c == '"') {
             flushPlain()
             val start = i
@@ -800,7 +785,6 @@ private fun highlightCodeLine(
                 i++
             }
             val str = line.substring(start, i)
-            // 判断是否为 JSON key（后面（忽略空白）紧跟冒号）
             var j = i
             while (j < n && line[j] == ' ') j++
             val isKey = j < n && line[j] == ':'
@@ -811,7 +795,6 @@ private fun highlightCodeLine(
             continue
         }
 
-        // 数字
         if (c.isDigit() || (c == '-' && i + 1 < n && line[i + 1].isDigit())) {
             val prevIsWord = i > 0 && (line[i - 1].isLetterOrDigit() || line[i - 1] == '_')
             if (!prevIsWord) {
@@ -826,7 +809,6 @@ private fun highlightCodeLine(
             }
         }
 
-        // 标识符 / 关键字
         if (c.isLetter() || c == '_') {
             val start = i
             i++
@@ -834,7 +816,9 @@ private fun highlightCodeLine(
             val token = line.substring(start, i)
             if (token in KEYWORDS) {
                 flushPlain()
-                builder.pushStyle(SpanStyle(color = colors.jsonKeyword, fontWeight = FontWeight.Medium))
+                builder.pushStyle(
+                    SpanStyle(color = colors.jsonKeyword, fontWeight = FontWeight.Medium),
+                )
                 builder.append(token)
                 builder.pop()
             } else {
@@ -843,7 +827,6 @@ private fun highlightCodeLine(
             continue
         }
 
-        // 标点
         if (c in "{}[]:,()=<>+-*/;") {
             flushPlain()
             builder.pushStyle(SpanStyle(color = colors.punct))
@@ -858,8 +841,6 @@ private fun highlightCodeLine(
     }
     flushPlain()
 }
-
-// ---------------- 块级解析 ----------------
 
 private sealed interface MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock
@@ -911,7 +892,6 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        // 代码块 ```
         if (trimmed.startsWith("```")) {
             val lang = trimmed.removePrefix("```").trim().takeIf { it.isNotEmpty() }
             val codeLines = mutableListOf<String>()
@@ -928,14 +908,12 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        // 分隔线
         if (DIVIDER_REGEX.matches(trimmed)) {
             blocks.add(MdBlock.Divider)
             i++
             continue
         }
 
-        // 标题
         val headingMatch = HEADING_REGEX.matchEntire(trimmed)
         if (headingMatch != null) {
             val level = headingMatch.groupValues[1].length
@@ -945,7 +923,6 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        // 引用
         if (QUOTE_REGEX.matches(line)) {
             val quoteLines = mutableListOf<String>()
             while (i < lines.size) {
@@ -968,7 +945,6 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        // 表格
         if (
             trimmed.contains('|') &&
             i + 1 < lines.size &&
@@ -985,7 +961,6 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        // 列表
         if (UL_REGEX.matches(line) || OL_REGEX.matches(line)) {
             val items = mutableListOf<MdListItem>()
             while (i < lines.size) {
@@ -1027,7 +1002,6 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             continue
         }
 
-        // 段落
         val paraLines = mutableListOf<String>()
         while (i < lines.size) {
             val current = lines[i]
