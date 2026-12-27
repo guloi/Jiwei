@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.AlertDialog
@@ -32,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,8 +52,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,19 +63,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
+import com.kus.jiwei.data.progressKey
 import com.kus.jiwei.feature.FeatureFlag
 import com.kus.jiwei.main.LocalAppContainer
+import com.kus.jiwei.model.RecentWordEntry
 import com.kus.jiwei.model.WordEntry
 import com.kus.jiwei.ui.components.EmptyState
 import com.kus.jiwei.ui.components.bouncyPress
 import com.kus.jiwei.ui.components.rememberHapticClick
-import com.kus.jiwei.ui.theme.LocalAppSettings
 import com.kus.jiwei.ui.theme.JiweiMotion
+import com.kus.jiwei.ui.theme.LocalAppSettings
 import com.kus.jiwei.ui.theme.LocalMotionEnabled
-import androidx.compose.material.icons.filled.MenuBook
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,6 +111,12 @@ fun DeckPage(
     val deletedSubjectGone by viewModel.deletedSubjectGone.collectAsStateWithLifecycle()
     val settings = LocalAppSettings.current
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    val historyMap by container.progressRepository.history.collectAsStateWithLifecycle()
+    val deckKey = progressKey(type, fileName)
+    val recentHistory = historyMap[deckKey].orEmpty()
+    var showHistoryDialog by rememberSaveable(type, fileName) { mutableStateOf(false) }
+
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -253,6 +264,8 @@ fun DeckPage(
                             } else {
                                 null
                             },
+                            history = recentHistory,
+                            onOpenHistory = { showHistoryDialog = true },
                         )
                     }
                     itemsIndexed(
@@ -324,6 +337,28 @@ fun DeckPage(
             },
         )
     }
+
+    if (showHistoryDialog && state.deck != null) {
+        WordHistoryDialog(
+            deckTitle = state.deck?.displayName ?: "词集",
+            history = recentHistory,
+            onSelect = { entry ->
+                showHistoryDialog = false
+                onOpenWord(entry.wordIndex)
+            },
+            onRemove = { entry ->
+                container.progressRepository.removeHistoryEntry(
+                    type = type,
+                    fileName = fileName,
+                    wordIndex = entry.wordIndex,
+                )
+            },
+            onClearAll = {
+                container.progressRepository.clearHistory(type, fileName)
+            },
+            onDismiss = { showHistoryDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -339,6 +374,8 @@ private fun DeckHeader(
     resumeIndex: Int?,
     onResume: (Int) -> Unit,
     onLoadPrevious: (() -> Unit)? = null,
+    history: List<RecentWordEntry> = emptyList(),
+    onOpenHistory: () -> Unit = {},
 ) {
     val motion = LocalMotionEnabled.current
     val baseModifier = Modifier.fillMaxWidth()
@@ -375,15 +412,35 @@ private fun DeckHeader(
                         )
                     }
                 }
-                if (resumeIndex != null) {
-                    FilledTonalButton(onClick = { onResume(resumeIndex) }) {
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("继续")
+                val canResume = resumeIndex != null || history.isNotEmpty()
+                if (canResume) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                val target = resumeIndex ?: history.firstOrNull()?.wordIndex
+                                if (target != null) onResume(target)
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("继续")
+                        }
+                        if (history.isNotEmpty()) {
+                            FilledTonalIconButton(onClick = onOpenHistory) {
+                                Icon(
+                                    imageVector = Icons.Filled.History,
+                                    contentDescription = "浏览历史",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

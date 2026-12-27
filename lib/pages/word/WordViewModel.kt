@@ -107,7 +107,7 @@ class WordViewModel(
                     )
                 }
                 if (word != null) {
-                    progressRepository.record(type, fileName, wordIndex)
+                    progressRepository.record(type, fileName, wordIndex, word.word)
                     if (initial) maybeAutoTranslateMeaningWord(word)
                 }
             }
