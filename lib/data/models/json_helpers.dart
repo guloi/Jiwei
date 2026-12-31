@@ -31,3 +31,6 @@ bool? jsonBool(Object? value) {
     final normalized = value.toLowerCase();
     if (normalized == 'true') return true;
     if (normalized == 'false') return false;
+  }
+  return null;
+}

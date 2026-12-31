@@ -336,6 +336,7 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           path: dist
+          pattern: Jiwei-*
           merge-multiple: true
 
       - name: Read version
@@ -358,6 +359,19 @@ jobs:
         shell: bash
         run: |
           find dist -maxdepth 2 -type f -printf '%P\n' | sort
+
+      - name: Make sure APKs stay standalone
+        shell: bash
+        run: |
+          set -euo pipefail
+          for archive in dist/*.zip; do
+            [ -e "$archive" ] || continue
+            if unzip -l "$archive" | grep -q '\.apk$'; then
+              echo "APK found inside $archive; refusing to publish."
+              exit 1
+            fi
+          done
+          echo "All APK files are standalone release assets."
 
       # Branch push, or workflow_dispatch without a tag: delete old ci and
       # publish a new prerelease with every platform artifact.
