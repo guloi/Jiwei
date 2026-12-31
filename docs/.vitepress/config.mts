@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'Jiwei 积微',
-  description: '以英语词集 JSON 驱动的 Android 学习应用',
+  description: '以英语词集 JSON 驱动的 Flutter 跨平台学习应用',
   head: [
     ['link', { rel: 'icon', href: '/logo.svg', type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#5e7d17' }]
@@ -50,7 +50,7 @@ export default defineConfig({
     },
     footer: {
       message: 'Jiwei · 积微成著，学而时习',
-      copyright: 'Android · Jetpack Compose · Material 3'
+      copyright: 'Flutter · Material UI · SQLite'
     }
   }
 })

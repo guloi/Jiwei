@@ -19,32 +19,66 @@ on:
 permissions:
   contents: write
 
+env:
+  FLUTTER_VERSION: '3.50.4'
+
 jobs:
-  apk:
+  test:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Analyze (warnings are non-fatal)
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+
+      - name: Unit tests
+        run: flutter test
+
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: armeabi-v7a
+            target: android-arm
+          - abi: arm64-v8a
+            target: android-arm64
+          - abi: x86_64
+            target: android-x64
     env:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
     steps:
-      # Jiwei 是 SHA-256 仓库；checkout v6.1+ 才会按 SHA-256 初始化本地仓库。
       - uses: actions/checkout@v7
-
-      - name: Resolve tag
-        id: tag
-        shell: bash
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          name="$(printf '%s' "$INPUT_TAG" | tr -d '[:space:]')"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # 复用 LyricPatch 的签名 key：
-      # 把 repo-lyricPatchKey/lyricpatch.jks 转 base64 存进本仓库 secrets.KEYSTORE_BASE64。
-      # 没配 secret 时跳过，build.gradle.kts 会回退到 debug 签名。
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Read version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '[:space:]')"
+          echo "VERSION_NAME=${version%%+*}" >> "$GITHUB_ENV"
+
+      # Same four optional secrets as the original Jiwei repository.
       - name: Decode keystore
         if: env.KEYSTORE_BASE64 != ''
         shell: bash
@@ -67,61 +101,266 @@ jobs:
             echo "::warning::Release signing credentials do not match jiwei.jks; falling back to debug signing."
           fi
 
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '9.6.1'
+      - name: Get packages
+        run: flutter pub get
 
-      - name: Assemble
+      - name: Build split APK
         shell: bash
         env:
-          KEYSTORE_FILE: ${{ steps.signing.outputs.valid == 'true' && 'jiwei.jks' || '' }}
+          KEYSTORE_FILE: ${{ steps.signing.outputs.valid == 'true' && format('{0}/jiwei.jks', github.workspace) || '' }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          flutter build apk --release --split-per-abi \
+            --target-platform ${{ matrix.target }} 2>&1 | tee build-android.log
 
-      - name: Read version
-        id: ver
+      - name: Collect APK
         shell: bash
         run: |
-          code=$(sed -n 's/^app.versionCode=//p' gradle.properties | head -1)
-          name=$(sed -n 's/^app.versionName=//p' gradle.properties | head -1)
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          mkdir -p dist
+          expected="build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk"
+          if [ ! -f "$expected" ]; then
+            echo "Expected $expected but found:"
+            find build/app/outputs/flutter-apk -maxdepth 1 -type f -print || true
+            exit 1
+          fi
+          cp "$expected" "dist/Jiwei-${VERSION_NAME}-android-${{ matrix.abi }}.apk"
+          ls -lh dist
 
-      - name: Rename APK
-        shell: bash
-        run: |
-          cd build/outputs/apk/release
-          for f in *.apk; do
-            [ -e "$f" ] || continue
-            mv "$f" "Jiwei-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}.apk"
-          done
-          ls -lh
-
-      - name: Build log tail
-        if: failure()
-        shell: bash
-        run: tail -n 200 build.log || true
-
-      - name: Upload build log
+      - name: Android build log
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: build-log
+          name: build-log-android-${{ matrix.abi }}
+          path: build-android.log
           if-no-files-found: ignore
           retention-days: 7
-          path: build.log
 
       - uses: actions/upload-artifact@v5
         with:
-          name: Jiwei-${{ steps.ver.outputs.name }}-${{ steps.ver.outputs.code }}
-          path: build/outputs/apk/release/*.apk
+          name: Jiwei-android-${{ matrix.abi }}
+          path: dist/*.apk
           if-no-files-found: error
 
-      # 分支 push / 手动运行但没填 tag：先删旧 ci（含 tag），再发新的 prerelease。
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Read version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value.Trim()
+          $name = $version.Split('+')[0]
+          "VERSION_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Flutter Windows plugins use symlinks; the hosted runner is an admin account.
+      - name: Enable Windows Developer Mode
+        shell: pwsh
+        run: reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build Windows
+        run: flutter build windows --release
+
+      - name: Package Windows bundle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path "build\windows\x64\runner\Release\*" `
+            -DestinationPath "dist\Jiwei-$env:VERSION_NAME-windows-x64.zip" -Force
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Jiwei-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+            target: linux-x64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            target: linux-arm64
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      # Stable Flutter only publishes an x64 Linux SDK archive. Build the arm64
+      # tool cache from that archive plus the official arm64 Dart SDK and engine
+      # artifacts, then rebuild flutter_tools with the arm64 Dart executable.
+      - name: Set up Flutter (arm64)
+        if: matrix.arch == 'arm64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${FLUTTER_VERSION}"
+          WORK="$RUNNER_TEMP/flutter-sdk"
+          SDK="$WORK/flutter"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          cd "$WORK"
+
+          curl -fsSL --retry 5 --retry-delay 5 \
+            -o flutter-sdk.tar.xz \
+            "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${VERSION}-stable.tar.xz"
+          curl -fsSL --retry 5 --retry-delay 5 \
+            -o releases.json \
+            "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json"
+          expected="$(jq -r --arg v "$VERSION" \
+            '.releases[] | select(.version == $v and .channel == "stable") | .sha256' \
+            releases.json | head -n 1)"
+          if [ -n "$expected" ] && [ "$expected" != "null" ]; then
+            echo "$expected  flutter-sdk.tar.xz" | sha256sum -c -
+          fi
+          tar -xJf flutter-sdk.tar.xz
+          rm -f flutter-sdk.tar.xz releases.json
+
+          ENGINE_VERSION="$(cat "$SDK/bin/cache/engine.stamp")"
+          BASE_URL="https://storage.googleapis.com/flutter_infra_release/flutter/$ENGINE_VERSION"
+
+          rm -rf \
+            "$SDK/bin/cache/artifacts/engine/linux-x64" \
+            "$SDK/bin/cache/artifacts/engine/linux-x64-profile" \
+            "$SDK/bin/cache/artifacts/engine/linux-x64-release" \
+            "$SDK/bin/cache/dart-sdk"
+
+          curl -fsSL --retry 5 --retry-delay 5 \
+            -o "$WORK/dart-sdk-linux-arm64.zip" \
+            "$BASE_URL/dart-sdk-linux-arm64.zip"
+          unzip -qo "$WORK/dart-sdk-linux-arm64.zip" -d "$SDK/bin/cache"
+          rm -f "$WORK/dart-sdk-linux-arm64.zip"
+
+          mkdir -p \
+            "$SDK/bin/cache/artifacts/engine/linux-arm64" \
+            "$SDK/bin/cache/artifacts/engine/linux-arm64-profile" \
+            "$SDK/bin/cache/artifacts/engine/linux-arm64-release"
+          for spec in \
+            "linux-arm64/artifacts.zip:$SDK/bin/cache/artifacts/engine/linux-arm64" \
+            "linux-arm64/font-subset.zip:$SDK/bin/cache/artifacts/engine/linux-arm64" \
+            "linux-arm64-debug/linux-arm64-flutter-gtk.zip:$SDK/bin/cache/artifacts/engine/linux-arm64" \
+            "linux-arm64-profile/linux-arm64-flutter-gtk.zip:$SDK/bin/cache/artifacts/engine/linux-arm64-profile" \
+            "linux-arm64-release/linux-arm64-flutter-gtk.zip:$SDK/bin/cache/artifacts/engine/linux-arm64-release"; do
+            rel="${spec%%:*}"
+            dest="${spec#*:}"
+            zip_name="$(basename "$rel")"
+            curl -fsSL --retry 5 --retry-delay 5 -o "$WORK/$zip_name" "$BASE_URL/$rel"
+            unzip -qo "$WORK/$zip_name" -d "$dest"
+            rm -f "$WORK/$zip_name"
+          done
+
+          rm -f "$SDK/bin/cache/flutter_tools.snapshot" \
+                "$SDK/bin/cache/flutter_tools.stamp"
+          echo "$SDK/bin" >> "$GITHUB_PATH"
+          echo "PUB_CACHE=$HOME/.pub-cache" >> "$GITHUB_ENV"
+          "$SDK/bin/flutter" --version
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+
+      - name: Read version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '[:space:]')"
+          echo "VERSION_NAME=${version%%+*}" >> "$GITHUB_ENV"
+
+      - name: Get packages
+        run: flutter pub get
+
+      - name: Build Linux
+        run: |
+          flutter config --enable-linux-desktop
+          flutter build linux --release --target-platform ${{ matrix.target }}
+
+      - name: Package Linux bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="build/linux/${{ matrix.arch }}/release/bundle"
+          if [ ! -d "$bundle" ]; then
+            binary="$(find build/linux -type f -name jiwei -path '*/release/bundle/*' | head -n 1)"
+            if [ -z "$binary" ]; then
+              echo "Linux bundle not found"
+              find build/linux -maxdepth 5 -type f -print || true
+              exit 1
+            fi
+            bundle="$(dirname "$binary")"
+          fi
+          mkdir -p dist
+          tar -czf "dist/Jiwei-${VERSION_NAME}-linux-${{ matrix.arch }}.tar.gz" \
+            -C "$bundle" .
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Jiwei-linux-${{ matrix.arch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [test, android, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Read version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '[:space:]')"
+          echo "VERSION_NAME=${version%%+*}" >> "$GITHUB_ENV"
+
+      - name: Resolve tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          name="$(printf '%s' "$INPUT_TAG" | tr -d '[:space:]')"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: List release files
+        shell: bash
+        run: |
+          find dist -maxdepth 2 -type f -printf '%P\n' | sort
+
+      # Branch push, or workflow_dispatch without a tag: delete old ci and
+      # publish a new prerelease with every platform artifact.
       - name: Delete old CI release
         if: github.ref_type == 'branch' && steps.tag.outputs.name == ''
         env:
@@ -140,13 +379,14 @@ jobs:
           fail_on_unmatched_files: true
           body: |
             此为 CI 自动构建，不是正式发布版本。
-            versionName: ${{ steps.ver.outputs.name }}
-            versionCode: ${{ steps.ver.outputs.code }}
+            versionName: ${{ env.VERSION_NAME }}
             提交：`${{ github.sha }}`
             分支：`${{ github.ref_name }}`
-          files: build/outputs/apk/release/*.apk
+            平台：Android（armeabi-v7a / arm64-v8a / x86_64 拆分 APK）、
+            Windows x64、Linux x64、Linux arm64。
+          files: dist/*
 
-      # 推 tag，或手动运行填了 tag：发正式 release。
+      # Tag push, or workflow_dispatch with a tag: formal release.
       - name: Publish release
         if: github.ref_type == 'tag' || steps.tag.outputs.name != ''
         uses: softprops/action-gh-release@v2
@@ -157,4 +397,4 @@ jobs:
           make_latest: true
           generate_release_notes: true
           fail_on_unmatched_files: true
-          files: build/outputs/apk/release/*.apk
+          files: dist/*

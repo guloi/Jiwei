@@ -83,30 +83,20 @@ Jiwei 的英语词集数据全部来自外部 JSON。应用内置的解析器只
 
 ## 内部存储
 
-导入后应用会在英语目录里保存规范化后的 JSON：
+导入后应用会把解析结果写入 SQLite 数据库 `jiwei.db`，不再在应用内部保存一份
+规范化 JSON 文件。主要表是：
 
 ```text
-data/
-  subjects/
-    english/
-      words.json
-      words-2.json
-      .index/
-        words.json.index.json
-  settings/
-    setting.json
-  progress/
-    progress.json
-  bookmarks/
-    bookmarks.json
+decks      词集（type、file_name、name、description）
+words      词条（position、word、phonetic、meaning、example、note、
+           ai_explanation、ai_diagram、meaning_word、grammar_note）
 ```
 
 所以中文、音标、释义、例句、AI 解释、AI 示意图和 `meaning-word` 在下次打开时都还在。
-文件写入使用原子替换，避免写到一半时损坏。
+词集导入使用事务写入，单词表带 `(deck_id, position)` 和 `word` 索引。
 
-`.index` 是只包含单词名和数量的派生索引，删掉会自动重建；首页和搜索只读索引，
-完整词条按每次 80 个的窗口读取，写回时再整份保存。
-应用启动不会把整份词集 JSON 解析成词条对象。
+首页读取词集列表和词条数量；打开词集时按每批 80 条读取，单词页按词条下标查询单个词条。
+完整词集不会再被解析成内存中的 JSON 对象。
 
 外部词集可以通过首页的 **导入 JSON** 选择本机文件，也可以填 http/https 链接下载导入。
 
@@ -115,7 +105,8 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 
 ## 设置文件
 
-设置 JSON 的格式可以理解为：
+设置保存在 SQLite 的 `settings` 表（单行 JSON）。设置页导入、导出的仍是下面这个
+兼容 JSON 结构：
 
 ```json
 {
@@ -125,28 +116,26 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
     "colorStyle": "EXPRESSIVE",
     "accent": "LIME",
     "customAccent": 4284382487,
-    "dynamicColor": false,
-    "bouncePercent": 18,
-    "pressPercent": 5,
-    "switchBouncePercent": 10,
-    "bottomBarMd3": true,
-    "floatingBottomBar": false,
-    "bottomBarLabels": true,
-    "homeGradient": false,
-    "tabAnimation": true,
-    "pageTransition": true
+    "dynamicColor": false
   },
   "features": {
     "auto_translate": true,
     "ai_explain": true,
     "show_meaning": true,
-    "haptic_feedback": true
+    "haptic_feedback": true,
+    "motion": true
   },
   "translator": {
     "targetLanguage": "zh-Hans",
     "model": "Index-Translate-35B-A3B",
     "customPrompt": "",
-    "useCustomPrompt": false
+    "useCustomPrompt": false,
+    "explainPrompt": "",
+    "useExplainPrompt": false,
+    "meaningPrompt": "",
+    "useMeaningPrompt": false,
+    "notePrompt": "",
+    "useNotePrompt": false,
     "grammarPrompt": "",
     "useGrammarPrompt": false
   },
@@ -170,8 +159,9 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 
 - `translator.model` 是 B 站翻译使用的模型 ID，默认 `Index-Translate-35B-A3B`；
   可选 `Index-Translate-9B`、`Index-Translate-2B`。
-- `translator.customPrompt` 是附加提示词，`useCustomPrompt` 为 true 时才会作为
-  system 消息发给翻译模型；它只影响 `meaning-word` 的生成和 B 站翻译模式下的 AI 解释。
+- `translator.customPrompt` 是短释义（`meaning-word`）的附加提示词，`useCustomPrompt`
+  为 true 时生效；`meaningPrompt`、`notePrompt`、`grammarPrompt`、`explainPrompt` 分别控制
+  单词释义、笔记、语法笔记和 B 站解释的补充要求。
 - `ai.baseUrl`、`ai.model` 不再有默认值；加载旧设置时，如果仍是旧版默认的
   `https://api.openai.com/v1` 和 `gpt-4o-mini`，会被清空。
 - `ai.explanationMode` 可以是 `BRIEF`、`DETAILED`、`CUSTOM`。
@@ -180,23 +170,13 @@ AI 写入的 `aiDiagram` 是一个 JSON 字符串，内容为示意图描述对�
 - `ai.explainSource` 可以是 `API`、`BILIBILI`；`BILIBILI` 表示 AI 解释走 B 站翻译
   免费接口，不生成示意图。
 - `customAccent` 是自定义强调色的 ARGB 数值，用于“强调色预设 → 自定义”。
-- `appearance` 里的 `bouncePercent`、`pressPercent`、`switchBouncePercent` 分别是
-  回弹 / 按压 / 开关弹动滑杆的百分比；其余字段控制底栏和页面动画。
+- `features.motion` 控制页面过渡和按压回弹；`features.haptic_feedback` 控制触感反馈。
 - `features.auto_translate` 控制单词页是否自动生成 `meaning-word`。
 
-`progress/progress.json` 是应用自己维护的续读位置，结构大致为：
-
-```json
-{
-  "lastWords": {
-    "english/words.json": 1
-  }
-}
-```
-
-键是 `<type>/<fileName>`，值是词条下标；删除文件或删除词集会同步清掉对应位置。
-`bookmarks/bookmarks.json` 保存书签，结构是含 `type`、`fileName`、`wordIndex`、`word`
-的条目数组；删除词集时一并清理。
+续读位置保存在 SQLite 的 `progress(type, file_name, last_index)`；浏览历史保存在
+`history(type, file_name, word_index, word, visited_at)`，每个词集最多 30 条；
+书签保存在 `bookmarks(type, file_name, word_index, word, created_at)`。
+删除词集时这些行会一起清理。
 
 ::: warning 密钥
 `apiKey` 以明文保存。不要把导出的设置文件发给别人，也不要把带 Key 的设置文件提交到仓库。
