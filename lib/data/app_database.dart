@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqflite/sqflite.dart' hide databaseFactory;
+import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'models.dart';
@@ -21,12 +21,15 @@ class AppDatabase {
   static Future<AppDatabase> open() async {
     late final Database database;
     if (Platform.isAndroid || Platform.isIOS) {
-      final path = p.join(await getDatabasesPath(), databaseName);
-      database = await openDatabase(
+      final factory = databaseFactorySqflitePlugin;
+      final path = p.join(await factory.getDatabasesPath(), databaseName);
+      database = await factory.openDatabase(
         path,
-        version: _schemaVersion,
-        onConfigure: _configure,
-        onCreate: _createSchema,
+        options: OpenDatabaseOptions(
+          version: _schemaVersion,
+          onConfigure: _configure,
+          onCreate: _createSchema,
+        ),
       );
     } else {
       sqfliteFfiInit();

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
@@ -95,7 +96,6 @@ ColorScheme seededScheme({
       onTertiaryContainer: _onColor(tertiaryContainer),
       surface: _hsl(seed, 0.07, saturationScale: 0.16),
       onSurface: _hsl(seed, 0.92, saturationScale: 0.15),
-      surfaceVariant: _hsl(seed, 0.16, saturationScale: 0.25),
       onSurfaceVariant: _hsl(seed, 0.78, saturationScale: 0.30),
       outline: _hsl(seed, 0.55, saturationScale: 0.30),
       outlineVariant: _hsl(seed, 0.30, saturationScale: 0.30),
@@ -127,7 +127,6 @@ ColorScheme seededScheme({
     onTertiaryContainer: _onColor(tertiaryContainer),
     surface: _hsl(seed, 0.985, saturationScale: 0.16),
     onSurface: _hsl(seed, 0.12, saturationScale: 0.35),
-    surfaceVariant: _hsl(seed, 0.93, saturationScale: 0.25),
     onSurfaceVariant: _hsl(seed, 0.35, saturationScale: 0.30),
     outline: _hsl(seed, 0.55, saturationScale: 0.25),
     outlineVariant: _hsl(seed, 0.80, saturationScale: 0.25),

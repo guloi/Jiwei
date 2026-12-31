@@ -32,7 +32,7 @@ void main() {
         throwsA(isA<FormatException>()),
       );
       expect(
-        () => MathExpression.parse('x $ 2'),
+        () => MathExpression.parse(r'x $ 2'),
         throwsA(isA<FormatException>()),
       );
     });

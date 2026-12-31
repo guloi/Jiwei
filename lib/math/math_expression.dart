@@ -313,9 +313,20 @@ class _Parser {
       'asin' => math.asin,
       'acos' => math.acos,
       'atan' => math.atan,
-      'sinh' => math.sinh,
-      'cosh' => math.cosh,
-      'tanh' => math.tanh,
+      'sinh' => (value) {
+          final positive = math.exp(value);
+          final negative = math.exp(-value);
+          return (positive - negative) / 2;
+        },
+      'cosh' => (value) {
+          final positive = math.exp(value);
+          final negative = math.exp(-value);
+          return (positive + negative) / 2;
+        },
+      'tanh' => (value) {
+          final positive = math.exp(2 * value);
+          return (positive - 1) / (positive + 1);
+        },
       'sqrt' => math.sqrt,
       'abs' => (value) => value.abs(),
       'exp' => math.exp,

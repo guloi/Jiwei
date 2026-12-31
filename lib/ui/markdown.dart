@@ -17,7 +17,7 @@ class AppMarkdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final base = MarkdownStyleSheet.fromTheme(theme);
+    final base = MarkdownStyleSheet.fromMaterialUiTheme(theme);
     final body = style ?? theme.textTheme.bodyLarge;
     final styleSheet = base.copyWith(
       p: body,
