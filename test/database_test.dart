@@ -38,7 +38,7 @@ void main() {
 
     final deck = await database.importSubject(pack, 'test');
     expect(deck.wordCount, 2);
-    expect(deck.missingMeanings, 1);
+    expect(deck.missingMeanings, 2);
     expect(deck.fileName, 'test.json');
     expect((await database.loadLibrary()).single.type, 'english');
 
@@ -55,6 +55,10 @@ void main() {
     expect(
       (await database.wordAt('english', deck.fileName, 1))?.meaning,
       'v. 申请；应用',
+    );
+    expect(
+      (await database.findDeck('english', deck.fileName))?.missingMeanings,
+      1,
     );
 
     await database.setAiExplanation(

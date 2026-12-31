@@ -7,11 +7,11 @@ plugins {
 val keystoreFile = System.getenv("KEYSTORE_FILE")?.trim().orEmpty()
 val keystorePassword = System.getenv("KEYSTORE_PASSWORD")?.trim().orEmpty()
 val keystoreAlias = System.getenv("KEY_ALIAS")?.trim().orEmpty()
-val keyPassword = System.getenv("KEY_PASSWORD")?.trim().orEmpty()
+val keystoreKeyPassword = System.getenv("KEY_PASSWORD")?.trim().orEmpty()
 val hasReleaseSigning = keystoreFile.isNotEmpty() &&
     keystorePassword.isNotEmpty() &&
     keystoreAlias.isNotEmpty() &&
-    keyPassword.isNotEmpty()
+    keystoreKeyPassword.isNotEmpty()
 
 android {
     namespace = "com.kus.jiwei"
@@ -42,7 +42,7 @@ android {
                 storeFile = file(keystoreFile)
                 storePassword = keystorePassword
                 keyAlias = keystoreAlias
-                keyPassword = keyPassword
+                keyPassword = keystoreKeyPassword
             }
         }
     }
