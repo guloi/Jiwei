@@ -372,7 +372,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ci
-          name: CI 自动构建
+          name: CI
           prerelease: true
           overwrite_files: true
           make_latest: false
