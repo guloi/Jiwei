@@ -15,9 +15,25 @@ on:
         description: 'tag'
         required: false
         type: string
+      build_android:
+        description: 'Android'
+        type: boolean
+        default: true
+      build_windows:
+        description: 'Windows x64'
+        type: boolean
+        default: true
+      build_linux:
+        description: 'Linux x64 + arm64'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   FLUTTER_VERSION: '3.50.4'
@@ -38,23 +54,30 @@ jobs:
         run: flutter pub get
 
       - name: Analyze (warnings are non-fatal)
-        run: flutter analyze --no-fatal-warnings --no-fatal-infos
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-warnings --no-fatal-infos 2>&1 | tee build-test.log
 
       - name: Unit tests
-        run: flutter test
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee -a build-test.log
+
+      - name: Upload test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-log-test
+          path: build-test.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   android:
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.build_android == true
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - abi: armeabi-v7a
-            target: android-arm
-          - abi: arm64-v8a
-            target: android-arm64
-          - abi: x86_64
-            target: android-x64
     env:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
     steps:
@@ -78,7 +101,15 @@ jobs:
           version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n 1 | tr -d '[:space:]')"
           echo "VERSION_NAME=${version%%+*}" >> "$GITHUB_ENV"
 
-      # Same four optional secrets as the original Jiwei repository.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/gradle.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Decode keystore
         if: env.KEYSTORE_BASE64 != ''
         shell: bash
@@ -104,7 +135,7 @@ jobs:
       - name: Get packages
         run: flutter pub get
 
-      - name: Build split APK
+      - name: Build split APK (all ABIs)
         shell: bash
         env:
           KEYSTORE_FILE: ${{ steps.signing.outputs.valid == 'true' && format('{0}/jiwei.jks', github.workspace) || '' }}
@@ -113,39 +144,43 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          flutter build apk --release --split-per-abi \
-            --target-platform ${{ matrix.target }} 2>&1 | tee build-android.log
+          flutter build apk --release --split-per-abi 2>&1 | tee build-android.log
 
-      - name: Collect APK
+      - name: Collect APKs
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          expected="build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk"
-          if [ ! -f "$expected" ]; then
-            echo "Expected $expected but found:"
-            find build/app/outputs/flutter-apk -maxdepth 1 -type f -print || true
-            exit 1
-          fi
-          cp "$expected" "dist/Jiwei-${VERSION_NAME}-android-${{ matrix.abi }}.apk"
-          ls -lh dist
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            src="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            if [ -f "$src" ]; then
+              cp "$src" "dist/Jiwei-${VERSION_NAME}-android-${abi}.apk"
+            else
+              echo "::warning::Missing $src"
+            fi
+          done
+          ls -lh dist || true
 
       - name: Android build log
         if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: build-log-android-${{ matrix.abi }}
+          name: build-log-android
           path: build-android.log
           if-no-files-found: ignore
           retention-days: 7
 
       - uses: actions/upload-artifact@v5
+        if: always()
         with:
-          name: Jiwei-android-${{ matrix.abi }}
+          name: Jiwei-android
           path: dist/*.apk
           if-no-files-found: error
 
   windows:
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.build_windows == true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -163,7 +198,6 @@ jobs:
           $name = $version.Split('+')[0]
           "VERSION_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # Flutter Windows plugins use symlinks; the hosted runner is an admin account.
       - name: Enable Windows Developer Mode
         shell: pwsh
         run: reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
@@ -172,7 +206,11 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows
-        run: flutter build windows --release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter build windows --release 2>&1 | Tee-Object -FilePath build-windows.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package Windows bundle
         shell: pwsh
@@ -182,6 +220,15 @@ jobs:
             -DestinationPath "dist\Jiwei-$env:VERSION_NAME-windows-x64.zip" -Force
           Get-ChildItem dist
 
+      - name: Windows build log
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-log-windows
+          path: build-windows.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@v5
         with:
           name: Jiwei-windows-x64
@@ -189,6 +236,8 @@ jobs:
           if-no-files-found: error
 
   linux:
+    needs: test
+    if: github.event_name != 'workflow_dispatch' || inputs.build_linux == true
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -210,17 +259,29 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      # Stable Flutter only publishes an x64 Linux SDK archive. Build the arm64
-      # tool cache from that archive plus the official arm64 Dart SDK and engine
-      # artifacts, then rebuild flutter_tools with the arm64 Dart executable.
+      - name: Restore cached Flutter arm64 SDK
+        if: matrix.arch == 'arm64'
+        uses: actions/cache@v4
+        with:
+          path: ~/flutter-sdk
+          key: flutter-linux-arm64-${{ env.FLUTTER_VERSION }}
+
       - name: Set up Flutter (arm64)
         if: matrix.arch == 'arm64'
         shell: bash
         run: |
           set -euo pipefail
           VERSION="${FLUTTER_VERSION}"
-          WORK="$RUNNER_TEMP/flutter-sdk"
+          WORK="$HOME/flutter-sdk"
           SDK="$WORK/flutter"
+
+          if [ -x "$SDK/bin/flutter" ] && [ -d "$SDK/bin/cache/dart-sdk" ]; then
+            echo "Using cached Flutter arm64 SDK"
+            echo "$SDK/bin" >> "$GITHUB_PATH"
+            echo "PUB_CACHE=$HOME/.pub-cache" >> "$GITHUB_ENV"
+            exit 0
+          fi
+
           rm -rf "$WORK"
           mkdir -p "$WORK"
           cd "$WORK"
@@ -298,9 +359,11 @@ jobs:
         run: flutter pub get
 
       - name: Build Linux
+        shell: bash
         run: |
+          set -o pipefail
           flutter config --enable-linux-desktop
-          flutter build linux --release --target-platform ${{ matrix.target }}
+          flutter build linux --release --target-platform ${{ matrix.target }} 2>&1 | tee build-linux.log
 
       - name: Package Linux bundle
         shell: bash
@@ -321,6 +384,15 @@ jobs:
             -C "$bundle" .
           ls -lh dist
 
+      - name: Linux build log
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-log-linux-${{ matrix.arch }}
+          path: build-linux.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@v5
         with:
           name: Jiwei-linux-${{ matrix.arch }}
@@ -329,6 +401,14 @@ jobs:
 
   release:
     needs: [test, android, windows, linux]
+    if: |
+      always() &&
+      !cancelled() &&
+      needs.test.result == 'success' &&
+      needs.android.result != 'failure' &&
+      needs.windows.result != 'failure' &&
+      needs.linux.result != 'failure' &&
+      (needs.android.result == 'success' || needs.windows.result == 'success' || needs.linux.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -360,6 +440,44 @@ jobs:
         run: |
           find dist -maxdepth 2 -type f -printf '%P\n' | sort
 
+      - name: Verify artifacts
+        shell: bash
+        env:
+          EXPECT_ANDROID: ${{ github.event_name != 'workflow_dispatch' || inputs.build_android == true }}
+          EXPECT_WINDOWS: ${{ github.event_name != 'workflow_dispatch' || inputs.build_windows == true }}
+          EXPECT_LINUX: ${{ github.event_name != 'workflow_dispatch' || inputs.build_linux == true }}
+        run: |
+          set -euo pipefail
+          count=$(find dist -type f 2>/dev/null | wc -l)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No artifacts downloaded to dist/"
+            exit 1
+          fi
+          echo "Downloaded $count artifacts:"
+          find dist -type f -printf '%P\n' | sort
+          missing=0
+          if [ "$EXPECT_ANDROID" = "true" ]; then
+            for f in \
+              "Jiwei-${VERSION_NAME}-android-arm64-v8a.apk" \
+              "Jiwei-${VERSION_NAME}-android-armeabi-v7a.apk" \
+              "Jiwei-${VERSION_NAME}-android-x86_64.apk"; do
+              [ -f "dist/$f" ] || { echo "::error::Missing $f"; missing=1; }
+            done
+          fi
+          if [ "$EXPECT_WINDOWS" = "true" ]; then
+            f="Jiwei-${VERSION_NAME}-windows-x64.zip"
+            [ -f "dist/$f" ] || { echo "::error::Missing $f"; missing=1; }
+          fi
+          if [ "$EXPECT_LINUX" = "true" ]; then
+            for f in \
+              "Jiwei-${VERSION_NAME}-linux-x64.tar.gz" \
+              "Jiwei-${VERSION_NAME}-linux-arm64.tar.gz"; do
+              [ -f "dist/$f" ] || { echo "::error::Missing $f"; missing=1; }
+            done
+          fi
+          [ "$missing" -eq 0 ] || exit 1
+          echo "All expected artifacts present."
+
       - name: Make sure APKs stay standalone
         shell: bash
         run: |
@@ -373,8 +491,6 @@ jobs:
           done
           echo "All APK files are standalone release assets."
 
-      # Branch push, or workflow_dispatch without a tag: delete old ci and
-      # publish a new prerelease with every platform artifact.
       - name: Delete old CI release
         if: github.ref_type == 'branch' && steps.tag.outputs.name == ''
         env:
@@ -392,15 +508,12 @@ jobs:
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            此为 CI 自动构建，不是正式发布版本。
+            CI 自动构建
             versionName: ${{ env.VERSION_NAME }}
             提交：`${{ github.sha }}`
             分支：`${{ github.ref_name }}`
-            平台：Android（armeabi-v7a / arm64-v8a / x86_64 拆分 APK）、
-            Windows x64、Linux x64、Linux arm64。
           files: dist/*
 
-      # Tag push, or workflow_dispatch with a tag: formal release.
       - name: Publish release
         if: github.ref_type == 'tag' || steps.tag.outputs.name != ''
         uses: softprops/action-gh-release@v2
