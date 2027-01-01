@@ -22,7 +22,7 @@ dependencies:
   file_selector: ^1.1.0
   url_launcher: ^6.3.3
   share_plus: ^13.3.1
-  edge_tts: ^0.1.5
+  flutter_edge_tts: ^0.0.3
   audioplayers: ^6.8.1
   flutter_markdown_plus: ^2.0.2
   dynamic_color: ^2.1.0

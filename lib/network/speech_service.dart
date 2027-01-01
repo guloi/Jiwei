@@ -29,7 +29,13 @@ class SpeechService {
     try {
       final selectedVoice =
           voice.trim().isEmpty ? defaultSpeechVoice : voice.trim();
-      final bytes = await Communicate(text: content, voice: selectedVoice).toBytes();
+      final bytes = await final tts = FlutterEdgeTts(
+        voice: selectedVoice,
+        outputFormat: EdgeTtsOutputFormat.audio24Khz96KbitrateMonoMp3,
+    );
+    final result = await tts.synthesize(content);
+    final bytes = result.audioBytes;
+    await tts.close();
       if (bytes.isEmpty) {
         throw Exception('未收到有效音频，请检查朗读文本或音色名称');
       }
