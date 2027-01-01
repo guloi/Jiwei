@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:edge_tts/edge_tts.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_edge_tts/flutter_edge_tts.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -26,16 +26,16 @@ class SpeechService {
       throw Exception('没有可朗读的内容');
     }
     playing.value = true;
+    FlutterEdgeTts? tts;
     try {
       final selectedVoice =
           voice.trim().isEmpty ? defaultSpeechVoice : voice.trim();
-      final bytes = await final tts = FlutterEdgeTts(
+      tts = FlutterEdgeTts(
         voice: selectedVoice,
         outputFormat: EdgeTtsOutputFormat.audio24Khz96KbitrateMonoMp3,
-    );
-    final result = await tts.synthesize(content);
-    final bytes = result.audioBytes;
-    await tts.close();
+      );
+      final result = await tts.synthesize(content);
+      final bytes = result.audioBytes;
       if (bytes.isEmpty) {
         throw Exception('未收到有效音频，请检查朗读文本或音色名称');
       }
@@ -43,6 +43,7 @@ class SpeechService {
     } catch (error) {
       throw Exception(_readableMessage(error));
     } finally {
+      await tts?.close();
       playing.value = false;
     }
   }
