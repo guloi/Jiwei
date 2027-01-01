@@ -23,6 +23,7 @@ class SubjectPage extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 0,
         title: Text(subject?.displayName ?? subjectDisplayName(type)),
       ),
       body: library.loading
@@ -52,43 +53,45 @@ class _DeckList extends StatelessWidget {
       builder: (context, constraints) {
         final horizontal = constraints.maxWidth > 1080
             ? (constraints.maxWidth - 1040) / 2
-            : 20.0;
+            : 16.0;
         return ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 40),
+          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 32),
           children: [
             Row(
               children: [
                 Container(
-                  width: 62,
-                  height: 62,
+                  width: 50,
+                  height: 50,
                   decoration: BoxDecoration(
                     color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(23),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     subject.displayName.isEmpty
                         ? '英'
                         : subject.displayName.substring(0, 1),
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         subject.displayName,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         '${subject.decks.length} 个词集 · ${subject.wordCount} 个词条',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
                       ),
@@ -97,10 +100,10 @@ class _DeckList extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 16),
             for (final deck in subject.decks) ...[
               _DeckCard(deck: deck),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
             ],
             if (subject.decks.isEmpty)
               EmptyStateView(
@@ -127,6 +130,8 @@ class _DeckCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final preview = deck.firstWords.join(' · ');
     return PressableCard(
+      padding: const EdgeInsets.all(12),
+      borderRadius: BorderRadius.circular(12),
       onTap: () {
         Navigator.of(context).pushNamed(
           AppRoutes.deck,
@@ -144,24 +149,26 @@ class _DeckCard extends StatelessWidget {
                   deck.displayName,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
                 if (deck.description != null &&
                     deck.description!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 4),
                   Text(
                     deck.description!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     AppTag(
                       text: '${deck.wordCount} 个词条',
@@ -177,7 +184,7 @@ class _DeckCard extends StatelessWidget {
                   ],
                 ),
                 if (preview.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Text(
                     preview,
                     maxLines: 2,
@@ -190,11 +197,12 @@ class _DeckCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: 2),
             child: Icon(
               Icons.chevron_right_rounded,
+              size: 20,
               color: scheme.onSurfaceVariant,
             ),
           ),

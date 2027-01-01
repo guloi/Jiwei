@@ -92,29 +92,30 @@ class _GrammarNoteSheetState extends State<GrammarNoteSheet> {
       height: MediaQuery.sizeOf(context).height * 0.9,
       child: Material(
         color: scheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
           top: false,
           child: Column(
             children: [
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Container(
-                width: 48,
-                height: 5,
+                width: 40,
+                height: 4,
                 decoration: BoxDecoration(
                   color: scheme.outlineVariant,
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 18, 8),
+                padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
                 child: Row(
                   children: [
                     IconButton(
                       tooltip: '关闭',
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                      visualDensity: VisualDensity.compact,
                     ),
                     Expanded(
                       child: Column(
@@ -122,7 +123,9 @@ class _GrammarNoteSheetState extends State<GrammarNoteSheet> {
                         children: [
                           Text(
                             '语法笔记',
-                            style: Theme.of(context).textTheme.titleLarge,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                           Text(
                             widget.word.word,
@@ -145,23 +148,27 @@ class _GrammarNoteSheetState extends State<GrammarNoteSheet> {
                           ),
                         );
                       },
-                      icon: const Icon(Icons.edit_note_rounded, size: 18),
+                      icon: const Icon(Icons.edit_note_rounded, size: 16),
                       label: Text(promptActive ? '提示词 · 已启用' : '提示词'),
                     ),
                   ],
                 ),
               ),
-              Divider(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+              Divider(
+                height: 0.5,
+                thickness: 0.5,
+                color: scheme.outlineVariant,
+              ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (displayText.trim().isNotEmpty)
                         AppMarkdown(
                           markdown: displayText,
-                          style: Theme.of(context).textTheme.bodyLarge,
+                          style: Theme.of(context).textTheme.bodyMedium,
                         )
                       else if (!_generating)
                         Text(
@@ -169,29 +176,29 @@ class _GrammarNoteSheetState extends State<GrammarNoteSheet> {
                           '词性、常见搭配、句型和易错点说明。',
                           style: Theme.of(context)
                               .textTheme
-                              .bodyMedium
+                              .bodySmall
                               ?.copyWith(color: scheme.onSurfaceVariant),
                         )
                       else
                         Row(
                           children: [
                             const SizedBox(
-                              width: 18,
-                              height: 18,
+                              width: 16,
+                              height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 8),
                             Text(
                               '正在生成语法笔记…',
                               style: Theme.of(context)
                                   .textTheme
-                                  .bodyMedium
+                                  .bodySmall
                                   ?.copyWith(color: scheme.onSurfaceVariant),
                             ),
                           ],
                         ),
                       if (_error != null) ...[
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         InfoBanner(
                           text: _error!,
                           tone: BannerTone.error,
@@ -203,18 +210,18 @@ class _GrammarNoteSheetState extends State<GrammarNoteSheet> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
                 child: SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
                     onPressed: _generating ? null : _generate,
                     icon: _generating
                         ? const SizedBox(
-                            width: 16,
-                            height: 16,
+                            width: 14,
+                            height: 14,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.auto_awesome_rounded),
+                        : const Icon(Icons.auto_awesome_rounded, size: 18),
                     label: Text(
                       _generating
                           ? '正在生成…'
