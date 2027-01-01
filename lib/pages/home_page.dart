@@ -27,7 +27,7 @@ class _HomePageState extends State<HomePage> {
     final subjects = library.subjects;
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 16,
+        titleSpacing: 20,
         title: const Text('Jiwei'),
         actions: [
           IconButton(
@@ -35,15 +35,17 @@ class _HomePageState extends State<HomePage> {
             onPressed: widget.onOpenSettings,
             icon: const Icon(Icons.tune_rounded),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _importing ? null : _openImportDialog,
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        foregroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
         icon: _importing
             ? const SizedBox(
-                width: 16,
-                height: 16,
+                width: 18,
+                height: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : const Icon(Icons.add_rounded),
@@ -155,26 +157,25 @@ class _HomeContent extends StatelessWidget {
       0,
       (sum, subject) => sum + subject.wordCount,
     );
-    final scheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontal = constraints.maxWidth > 1120
             ? (constraints.maxWidth - 1080) / 2
-            : 16.0;
+            : 20.0;
         return RefreshIndicator(
           onRefresh: onRefresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 100),
+            padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 120),
             children: [
               _HeroCard(deckCount: totalDecks, wordCount: totalWords),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
               Row(
                 children: [
                   Text(
                     '我的词库',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: scheme.primary,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.w700,
                         ),
                   ),
@@ -182,12 +183,12 @@ class _HomeContent extends StatelessWidget {
                   Text(
                     '$totalDecks 个词集',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               if (subjects.isEmpty)
                 const EmptyStateView(
                   icon: Icons.auto_stories_rounded,
@@ -197,9 +198,9 @@ class _HomeContent extends StatelessWidget {
               else
                 for (final subject in subjects) ...[
                   _SubjectCard(subject: subject),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 14),
                 ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 18),
               const InfoBanner(
                 text: '词库、设置、学习进度和书签都保存在本机 SQLite。'
                     '导入导出仍使用 JSON，方便备份与迁移。',
@@ -223,74 +224,100 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant, width: 0.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 17,
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '积微成著',
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      '把每一个单词，慢慢积成自己的底气。',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(34),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              scheme.primaryContainer,
+              scheme.secondaryContainer,
+              scheme.tertiaryContainer,
             ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          const SizedBox(height: 14),
-          Container(
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: scheme.outlineVariant, width: 0.5),
-            ),
-            child: Row(
-              children: [
-                Expanded(child: _HeroMetric(label: '词集', value: '$deckCount')),
-                Container(
-                  width: 0.5,
-                  height: 36,
-                  color: scheme.outlineVariant,
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _HeroPatternPainter(
+                  color: scheme.onSurface.withValues(alpha: 0.09),
                 ),
-                Expanded(child: _HeroMetric(label: '词条', value: '$wordCount')),
-              ],
+              ),
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 26, 26, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: scheme.surface.withValues(alpha: 0.68),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 20,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.surface.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          '本地优先 · 跨平台',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  Text(
+                    '积微成著',
+                    style: textTheme.displaySmall?.copyWith(
+                      color: scheme.onSurface,
+                      fontWeight: FontWeight.w800,
+                      height: 1.05,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '把每一个单词，慢慢积成自己的底气。',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _HeroMetric(label: '词集', value: '$deckCount'),
+                      _HeroMetric(label: '词条', value: '$wordCount'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -305,28 +332,75 @@ class _HeroMetric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+      decoration: BoxDecoration(
+        color: scheme.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: scheme.surface.withValues(alpha: 0.9),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             value,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1.1,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
           ),
-          const SizedBox(height: 2),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _HeroPatternPainter extends CustomPainter {
+  const _HeroPatternPainter({required this.color});
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    canvas.drawCircle(
+      Offset(size.width * 0.86, size.height * 0.12),
+      size.width * 0.23,
+      paint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.97, size.height * 0.66),
+      size.width * 0.16,
+      paint,
+    );
+    final path = Path()
+      ..moveTo(size.width * 0.55, size.height)
+      ..quadraticBezierTo(
+        size.width * 0.60,
+        size.height * 0.58,
+        size.width * 0.86,
+        size.height * 0.50,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.70,
+        size.height * 0.80,
+        size.width * 0.72,
+        size.height,
+      )
+      ..close();
+    canvas.drawPath(path, Paint()..color = color.withValues(alpha: 0.08));
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroPatternPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
 
@@ -340,8 +414,6 @@ class _SubjectCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final preview = subject.decks.take(3).toList();
     return PressableCard(
-      padding: const EdgeInsets.all(12),
-      borderRadius: BorderRadius.circular(12),
       onTap: () {
         Navigator.of(context).pushNamed(
           AppRoutes.subject,
@@ -354,38 +426,36 @@ class _SubjectCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 56,
+                height: 56,
                 decoration: BoxDecoration(
                   color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(20),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   subject.displayName.isEmpty
                       ? '英'
                       : subject.displayName.substring(0, 1),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       subject.displayName,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       '${subject.decks.length} 个词集 · ${subject.wordCount} 个词条',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
                     ),
@@ -394,26 +464,27 @@ class _SubjectCard extends StatelessWidget {
               ),
               Icon(
                 Icons.arrow_forward_rounded,
-                size: 20,
                 color: scheme.onSurfaceVariant,
               ),
             ],
           ),
           if (preview.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 18),
+            Divider(color: scheme.outlineVariant.withValues(alpha: 0.55)),
+            const SizedBox(height: 12),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final deck in preview)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+                      horizontal: 11,
+                      vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(6),
+                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
                       deck.displayName,
@@ -423,10 +494,10 @@ class _SubjectCard extends StatelessWidget {
                     ),
                   ),
                 if (subject.decks.length > preview.length)
-                  Padding(
+                  Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 3,
+                      horizontal: 11,
+                      vertical: 7,
                     ),
                     child: Text(
                       '+${subject.decks.length - preview.length}',
@@ -488,17 +559,16 @@ class _ImportDialogState extends State<_ImportDialog> {
                 labelText: 'JSON 链接',
                 hintText: 'https://...',
                 prefixIcon: Icon(Icons.link_rounded),
-                isDense: true,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Text(
               '支持 http/https 链接，最大 20MB；也可以选择本机 JSON 文件。',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             OutlinedButton.icon(
               onPressed: () {
                 Navigator.of(context).pop(const _ImportRequest.file());

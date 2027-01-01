@@ -132,10 +132,7 @@ class _SearchPageState extends State<SearchPage> {
     final visible = _bookmarkMode ? bookmarkResults : _results;
 
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: Text(_bookmarkMode ? '书签' : '搜索单词'),
-      ),
+      appBar: AppBar(title: Text(_bookmarkMode ? '书签' : '搜索单词')),
       body: library.loading
           ? const LoadingPane()
           : deck == null
@@ -150,7 +147,7 @@ class _SearchPageState extends State<SearchPage> {
                   builder: (context, constraints) {
                     final horizontal = constraints.maxWidth > 980
                         ? (constraints.maxWidth - 920) / 2
-                        : 16.0;
+                        : 20.0;
                     return Padding(
                       padding: EdgeInsets.symmetric(horizontal: horizontal),
                       child: Column(
@@ -165,12 +162,11 @@ class _SearchPageState extends State<SearchPage> {
                             ],
                             onChanged: _onModeChanged,
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           TextField(
                             controller: _queryController,
                             onChanged: _onQueryChanged,
                             decoration: InputDecoration(
-                              isDense: true,
                               labelText: _bookmarkMode ? '筛选书签' : '搜索当前词集',
                               prefixIcon: const Icon(Icons.search_rounded),
                               suffixIcon: _query.isEmpty
@@ -185,7 +181,7 @@ class _SearchPageState extends State<SearchPage> {
                                     ),
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           Text(
                             '${deck.displayName} · ${deck.wordCount} 个词条',
                             style: Theme.of(context)
@@ -197,10 +193,10 @@ class _SearchPageState extends State<SearchPage> {
                                       .onSurfaceVariant,
                                 ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           if (_error != null)
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.only(bottom: 10),
                               child: InfoBanner(
                                 text: _error!,
                                 tone: BannerTone.error,
@@ -254,9 +250,9 @@ class _SearchPageState extends State<SearchPage> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 28),
       itemCount: visible.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 6),
+      separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final result = visible[index];
         final bookmarked = bookmarks.isBookmarked(
@@ -266,22 +262,22 @@ class _SearchPageState extends State<SearchPage> {
         );
         final subtitle = (result.meaningWord ?? result.meaning)?.trim();
         return PressableCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          borderRadius: BorderRadius.circular(10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          borderRadius: BorderRadius.circular(22),
           onTap: () => _openWord(result.position),
           child: Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 38,
+                height: 38,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
                   '${result.position + 1}',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: Theme.of(context)
                             .colorScheme
                             .onPrimaryContainer,
@@ -289,19 +285,17 @@ class _SearchPageState extends State<SearchPage> {
                       ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       result.word,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     if (subtitle != null && subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 1),
+                      const SizedBox(height: 2),
                       Text(
                         subtitle,
                         maxLines: 2,
@@ -330,7 +324,6 @@ class _SearchPageState extends State<SearchPage> {
                   bookmarked
                       ? Icons.bookmark_rounded
                       : Icons.bookmark_border_rounded,
-                  size: 20,
                   color: bookmarked
                       ? Theme.of(context).colorScheme.primary
                       : Theme.of(context).colorScheme.onSurfaceVariant,

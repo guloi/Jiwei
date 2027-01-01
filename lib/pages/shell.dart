@@ -31,7 +31,7 @@ class _AppShellState extends State<AppShell> {
               extended: extended,
               labelType: extended ? null : NavigationRailLabelType.all,
               leading: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+                padding: const EdgeInsets.fromLTRB(12, 18, 12, 18),
                 child: _RailBrand(extended: extended),
               ),
               destinations: const [
@@ -47,7 +47,7 @@ class _AppShellState extends State<AppShell> {
                 ),
               ],
             ),
-            const VerticalDivider(width: 0.5, thickness: 0.5),
+            const VerticalDivider(width: 1),
             Expanded(
               child: IndexedStack(index: _index, children: pages),
             ),
@@ -58,7 +58,6 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
-        height: 56,
         selectedIndex: _index,
         onDestinationSelected: (value) => setState(() => _index = value),
         destinations: const [
@@ -90,24 +89,24 @@ class _RailBrand extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: 42,
+          height: 42,
           decoration: BoxDecoration(
             color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(15),
           ),
           child: Icon(
             Icons.auto_awesome_rounded,
             color: scheme.onPrimaryContainer,
-            size: 18,
+            size: 21,
           ),
         ),
         if (extended) ...[
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Text(
             'Jiwei',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
           ),
         ],

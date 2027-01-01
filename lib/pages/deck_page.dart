@@ -278,7 +278,6 @@ class _DeckPageState extends State<DeckPage> {
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
         title: Text(
           deck?.displayName ?? '词集',
           maxLines: 1,
@@ -310,7 +309,7 @@ class _DeckPageState extends State<DeckPage> {
                   )
                 : const Icon(Icons.delete_outline_rounded),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
         ],
       ),
       body: library.loading && deck == null
@@ -345,16 +344,16 @@ class _DeckPageState extends State<DeckPage> {
       builder: (context, constraints) {
         final horizontal = constraints.maxWidth > 1080
             ? (constraints.maxWidth - 1040) / 2
-            : 16.0;
+            : 20.0;
         final itemCount = 1 + _words.length + (_loadingWindow ? 1 : 0);
         return ListView.builder(
           controller: _scrollController,
-          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 40),
+          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 48),
           itemCount: itemCount,
           itemBuilder: (context, index) {
             if (index == 0) {
               return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 14),
                 child: _buildHeader(
                   context,
                   deck,
@@ -366,7 +365,7 @@ class _DeckPageState extends State<DeckPage> {
             if (wordIndex < _words.length) {
               final entry = _words[wordIndex];
               return Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: _WordRow(
                   entry: entry,
                   showMeaning: showMeaning,
@@ -375,11 +374,11 @@ class _DeckPageState extends State<DeckPage> {
               );
             }
             return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
+              padding: EdgeInsets.symmetric(vertical: 18),
               child: Center(
                 child: SizedBox(
-                  width: 20,
-                  height: 20,
+                  width: 22,
+                  height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               ),
@@ -399,46 +398,38 @@ class _DeckPageState extends State<DeckPage> {
           widget.type,
           widget.fileName,
         );
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: scheme.outlineVariant, width: 0.5),
-      ),
+    return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             deck.displayName,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
           if (deck.description != null && deck.description!.trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
               deck.description!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
             ),
           ],
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
           ClipRRect(
             borderRadius: BorderRadius.circular(99),
             child: LinearProgressIndicator(
               value: ratio,
-              minHeight: 5,
+              minHeight: 8,
               backgroundColor: scheme.surfaceContainerHighest,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
             children: [
               Text(
                 '$translated / $total 个释义已补齐',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
               ),
@@ -452,21 +443,21 @@ class _DeckPageState extends State<DeckPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 18),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 10,
+            runSpacing: 10,
             children: [
               if (resume != null)
                 FilledButton.icon(
                   onPressed: () => _openWord(resume),
-                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  icon: const Icon(Icons.play_arrow_rounded),
                   label: Text('继续学习 · 第 ${resume + 1} 个'),
                 )
               else
                 FilledButton.icon(
                   onPressed: total > 0 ? () => _openWord(0) : null,
-                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('开始学习'),
                 ),
               if (deck.missingMeanings > 0)
@@ -474,16 +465,16 @@ class _DeckPageState extends State<DeckPage> {
                   onPressed: _translating ? null : _translateMissing,
                   icon: _translating
                       ? const SizedBox(
-                          width: 14,
-                          height: 14,
+                          width: 16,
+                          height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.translate_rounded, size: 18),
+                      : const Icon(Icons.translate_rounded),
                   label: Text(_translating ? '正在翻译…' : '补全缺失释义'),
                 ),
               OutlinedButton.icon(
                 onPressed: _openHistory,
-                icon: const Icon(Icons.history_rounded, size: 18),
+                icon: const Icon(Icons.history_rounded),
                 label: Text(
                   history.isEmpty ? '浏览历史' : '浏览历史 · ${history.length}',
                 ),
@@ -491,7 +482,7 @@ class _DeckPageState extends State<DeckPage> {
             ],
           ),
           if (_error != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             InfoBanner(
               text: _error!,
               tone: BannerTone.error,
@@ -499,7 +490,7 @@ class _DeckPageState extends State<DeckPage> {
             ),
           ],
           if (_translating) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             Text(
               '正在通过 B 站免费翻译补全缺失释义，词条较多时需要一点时间。',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -529,47 +520,45 @@ class _WordRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final meaning = (entry.meaningWord ?? entry.meaning)?.trim();
     return PressableCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      borderRadius: BorderRadius.circular(10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      borderRadius: BorderRadius.circular(22),
       onTap: onTap,
       child: Row(
         children: [
           Container(
-            width: 32,
-            height: 32,
+            width: 40,
+            height: 40,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
               '${entry.position + 1}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: scheme.onPrimaryContainer,
                     fontWeight: FontWeight.w700,
                   ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   entry.word,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 if (showMeaning) ...[
-                  const SizedBox(height: 1),
+                  const SizedBox(height: 2),
                   Text(
                     meaning == null || meaning.isEmpty ? '暂无释义' : meaning,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: meaning == null || meaning.isEmpty
-                              ? scheme.onSurfaceVariant.withValues(alpha: 0.6)
+                              ? scheme.onSurfaceVariant.withValues(alpha: 0.7)
                               : scheme.onSurfaceVariant,
                         ),
                   ),
@@ -577,8 +566,8 @@ class _WordRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 4),
-          Icon(Icons.chevron_right_rounded, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
         ],
       ),
     );
@@ -607,8 +596,8 @@ class _HistoryDialog extends StatelessWidget {
         return AlertDialog(
           title: Row(
             children: [
-              Icon(Icons.history_rounded, size: 20, color: scheme.primary),
-              const SizedBox(width: 8),
+              Icon(Icons.history_rounded, color: scheme.primary),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -643,7 +632,7 @@ class _HistoryDialog extends StatelessWidget {
                 : ListView.separated(
                     itemCount: history.length,
                     separatorBuilder: (context, index) =>
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final entry = history[index];
                       return InkWell(
@@ -651,29 +640,25 @@ class _HistoryDialog extends StatelessWidget {
                           Navigator.of(context).pop();
                           onOpen(entry.wordIndex);
                         },
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(16),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
+                            horizontal: 12,
+                            vertical: 10,
                           ),
                           decoration: BoxDecoration(
                             color: scheme.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: scheme.outlineVariant,
-                              width: 0.5,
-                            ),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           child: Row(
                             children: [
                               Container(
-                                width: 26,
-                                height: 26,
+                                width: 30,
+                                height: 30,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: scheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(7),
+                                  shape: BoxShape.circle,
                                 ),
                                 child: Text(
                                   '${entry.wordIndex + 1}',
@@ -723,8 +708,7 @@ class _HistoryDialog extends StatelessWidget {
                                     entry.wordIndex,
                                   );
                                 },
-                                icon: const Icon(Icons.close_rounded, size: 16),
-                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close_rounded, size: 18),
                               ),
                             ],
                           ),
@@ -737,7 +721,7 @@ class _HistoryDialog extends StatelessWidget {
             if (history.isNotEmpty)
               TextButton.icon(
                 onPressed: () => progress.clearHistory(type, fileName),
-                icon: const Icon(Icons.delete_sweep_outlined, size: 16),
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
                 label: const Text('清空历史'),
               ),
             FilledButton.tonal(

@@ -60,7 +60,6 @@ class _WordPageState extends State<WordPage>
     _services = context.read<AppServices>();
     _loadWord(initial: true);
   }
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -73,14 +72,12 @@ class _WordPageState extends State<WordPage>
       context.read<AiBalanceController>().refresh(ai);
     });
   }
-
   @override
   void dispose() {
     _dictationController.dispose();
     _services.speech.stop();
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>().settings;
@@ -97,7 +94,6 @@ class _WordPageState extends State<WordPage>
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 0,
         title: Text(
           hideDetails ? '默写' : (word?.word ?? '单词'),
           maxLines: 1,
@@ -121,16 +117,15 @@ class _WordPageState extends State<WordPage>
                   : null,
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
         ],
       ),
       bottomNavigationBar: word != null && totalWords > 0
           ? _WordNavBar(
               wordIndex: widget.wordIndex,
               totalWords: totalWords,
-              onPrevious: widget.wordIndex > 0
-                  ? () => _navigateWord(widget.wordIndex - 1)
-                  : null,
+              onPrevious:
+                  widget.wordIndex > 0 ? () => _navigateWord(widget.wordIndex - 1) : null,
               onNext: widget.wordIndex + 1 < totalWords
                   ? () => _navigateWord(widget.wordIndex + 1)
                   : null,
@@ -156,7 +151,6 @@ class _WordPageState extends State<WordPage>
                 ),
     );
   }
-
   Widget _buildBody(
     BuildContext context,
     WordEntry word,
@@ -173,9 +167,9 @@ class _WordPageState extends State<WordPage>
       builder: (context, constraints) {
         final horizontal = constraints.maxWidth > 1080
             ? (constraints.maxWidth - 920) / 2
-            : 16.0;
+            : 20.0;
         return ListView(
-          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 24),
+          padding: EdgeInsets.fromLTRB(horizontal, 8, horizontal, 30),
           children: [
             if (hideDetails)
               _DictationPromptCard(
@@ -187,7 +181,7 @@ class _WordPageState extends State<WordPage>
             else ...[
               if (_dictationActive && _dictationRevealed)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 16),
                   child: _DictationResultCard(
                     result: _dictationResult,
                     answer: word.word,
@@ -212,41 +206,41 @@ class _WordPageState extends State<WordPage>
                 ),
               ),
               if (_error != null) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 InfoBanner(
                   text: _error!,
                   tone: BannerTone.error,
                   icon: Icons.error_outline_rounded,
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _meaningSection(context, word, settings),
               if (word.example != null && word.example!.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 SectionCard(
                   title: '例句',
                   child: SelectableText(
                     word.example!,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: Theme.of(context).textTheme.bodyLarge,
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _noteSection(context, word, settings),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _grammarSection(context, word),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _aiSection(context, word, settings, balance),
             ],
             if (hideDetails && _error != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               InfoBanner(
                 text: _error!,
                 tone: BannerTone.error,
                 icon: Icons.error_outline_rounded,
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             Center(
               child: Text(
                 '所有修改都会立即写入本机 SQLite',
